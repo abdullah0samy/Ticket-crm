@@ -1,6 +1,6 @@
 {
-  "name": "ABC Hospital Help Desk",
-  "description": "Enterprise-grade Help Desk System for ABC Hospital with real-time clinical support and SLA tracking.",
+  "name": "ABCH Ticketing CRM",
+  "description": "Enterprise IT Service Management (ITSM) & Helpdesk Platform for ABCH.",
   "requestFramePermissions": [
     "camera",
     "microphone"

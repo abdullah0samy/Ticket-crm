@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../store/authStore.ts';
 import { LogIn, LifeBuoy, Globe, Moon, Sun, Eye, EyeOff } from 'lucide-react';
 import { useSettingsStore } from '../store/settingsStore.ts';
@@ -14,6 +14,10 @@ export default function Login() {
   const setAuth = useAuthStore((state) => state.setAuth);
   const { language, theme, toggleLanguage, toggleTheme } = useSettingsStore();
   const t = translations[language];
+
+  useEffect(() => {
+    document.title = 'Login | ABCH Ticketing CRM';
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

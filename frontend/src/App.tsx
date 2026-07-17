@@ -102,6 +102,34 @@ function AppContent() {
   }, [theme]);
 
   useEffect(() => {
+    const pageTitles: Record<string, string> = {
+      '/dashboard': 'Dashboard',
+      '/tickets/new': 'New Ticket',
+      '/inbox': 'Department Inbox',
+      '/my-tickets': 'My Tickets',
+      '/transferred': 'Transferred Tickets',
+      '/archive': 'Archive',
+      '/analytics': 'Analytics',
+      '/team-feed': language === 'ar' ? 'ساحة الفريق' : 'Team Feed',
+      '/knowledge': language === 'ar' ? 'المركز المعرفي' : 'Knowledge Base',
+      '/profile': language === 'ar' ? 'الملف الشخصي' : 'Profile',
+      '/admin/buildings': language === 'ar' ? 'المباني' : 'Buildings',
+      '/admin/floors': language === 'ar' ? 'الطوابق' : 'Floors',
+      '/admin/departments': language === 'ar' ? 'الأقسام' : 'Departments',
+      '/admin/ticket-types': language === 'ar' ? 'أنواع التذاكر' : 'Ticket Types',
+      '/admin/users': language === 'ar' ? 'إدارة المستخدمين' : 'User Management',
+      '/admin/roles': language === 'ar' ? 'الأدوار والصلاحيات' : 'Roles & Permissions',
+      '/admin/assets': language === 'ar' ? 'إدارة الأصول' : 'Asset Management',
+      '/admin/audit': language === 'ar' ? 'سجلات التدقيق' : 'Audit Logs',
+    };
+    const cleanPath = currentPath.split('?')[0];
+    const baseTitle = cleanPath.startsWith('/tickets/') && cleanPath.split('/').length > 2
+      ? 'Ticket Details'
+      : pageTitles[cleanPath] || '';
+    document.title = baseTitle ? `${baseTitle} | ABCH Ticketing CRM` : 'ABCH Ticketing CRM';
+  }, [currentPath, language]);
+
+  useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
 

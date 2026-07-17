@@ -13,7 +13,7 @@ export class HealthController {
       const mem = process.memoryUsage();
       return {
         status: 'ok',
-        service: 'ABCH Ticketing System API (NestJS)',
+        service: 'ABCH Ticketing CRM API (NestJS)',
         version: process.env.npm_package_version || '1.0.0',
         timestamp: new Date().toISOString(),
         uptime: Math.floor((process.uptime ? process.uptime() : 0)),

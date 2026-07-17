@@ -6,6 +6,8 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import * as express from 'express';
+import crypto from 'crypto';
+import { doubleCsrf } from 'csrf-csrf';
 
 async function bootstrap() {
   // CRITICAL: Fail fast if JWT secrets are not configured
@@ -65,11 +67,33 @@ async function bootstrap() {
   app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());
 
+  const csrfProtection = doubleCsrf({
+    getSecret: () => process.env.CSRF_SECRET || crypto.randomBytes(32).toString('hex'),
+    getSessionIdentifier: (req) => req.ip || 'unknown',
+    cookieName: 'x-csrf-token',
+    cookieOptions: {
+      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+    },
+    size: 64,
+    getCsrfTokenFromRequest: (req) => req.headers['x-csrf-token'] as string,
+  });
+  app.use(csrfProtection.doubleCsrfProtection);
+  app.use((req, res, next) => {
+    res.cookie('x-csrf-token', csrfProtection.generateCsrfToken(req, res), {
+      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+    });
+    next();
+  });
+
   // Swagger / OpenAPI docs (disabled in production)
   if (process.env.NODE_ENV !== 'production') {
     const config = new DocumentBuilder()
-      .setTitle('ABCH Hospital Help Desk API')
-      .setDescription('NestJS API for ABCH Hospital Ticketing CRM')
+      .setTitle('ABCH Ticketing CRM API')
+      .setDescription('REST API for ABCH Ticketing CRM — Enterprise ITSM Platform')
       .setVersion('2.0.0')
       .addBearerAuth()
       .build();

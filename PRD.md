@@ -1,5 +1,5 @@
 # Product Requirements Document (PRD)
-## ABC Hospital Help Desk System — Version II
+## ABCH Ticketing CRM — Version II
 
 | Field | Value |
 |---|---|
@@ -28,7 +28,7 @@
 
 ## 1. Executive Summary
 
-**ABC Hospital Help Desk System v2 (ABCH-HD-II)** is an internal enterprise ticketing and service-management platform built specifically for hospital operations. It replaces fragmented, manual processes with a structured, real-time, multi-department workflow for tracking, escalating, and resolving service requests across hospital facilities.
+**ABCH Ticketing CRM v2** is an internal enterprise ticketing and service-management platform built specifically for hospital operations. It replaces fragmented, manual processes with a structured, real-time, multi-department workflow for tracking, escalating, and resolving service requests across hospital facilities.
 
 **Key capabilities:**
 
