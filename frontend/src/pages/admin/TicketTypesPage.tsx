@@ -3,6 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { Tag, Plus, Edit2, Trash2, X, Palette } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -55,8 +56,8 @@ export default function TicketTypesPage() {
   const fetchData = async () => {
     try {
       const [typesRes, deptsRes] = await Promise.all([
-        fetch('/api/admin/ticket-types', { headers: { Authorization: `Bearer ${accessToken}` } }),
-        fetch('/api/admin/departments', { headers: { Authorization: `Bearer ${accessToken}` } })
+        apiFetch('/api/admin/ticket-types'),
+        apiFetch('/api/admin/departments')
       ]);
       const typesData = await typesRes.json();
       const deptsData = await deptsRes.json();
@@ -76,12 +77,8 @@ export default function TicketTypesPage() {
     const method = editingType ? 'PUT' : 'POST';
 
     try {
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify({
           ...formData,
           departmentId: formData.departmentId ? parseInt(formData.departmentId) : null,
@@ -104,11 +101,10 @@ export default function TicketTypesPage() {
   const handleDelete = async (id: number) => {
     if (!confirm(language === 'ar' ? 'هل أنت متأكد من حذف هذا النوع؟' : 'Are you sure you want to delete this ticket type?')) return;
     try {
-      const res = await fetch(`/api/admin/ticket-types/${id}`, {
+      await apiFetch(`/api/admin/ticket-types/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) fetchData();
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error deleting ticket type:', error);

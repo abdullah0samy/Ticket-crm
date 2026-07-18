@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
-import { UploadsModule } from '../../src/modules/uploads/uploads.module';
+import { UploadsModule } from ['"]../../backend/src/modules/uploads/uploads.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import * as express from 'express';

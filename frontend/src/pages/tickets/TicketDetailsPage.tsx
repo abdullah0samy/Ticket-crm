@@ -192,7 +192,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         if (commentMediaRecorderRef.current.state !== 'inactive') {
           commentMediaRecorderRef.current.stop();
         }
-        commentMediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+        commentMediaRecorderRef.current.stream?.getTracks().forEach(track => track.stop());
       }
     };
   }, [ticketId]);
@@ -255,14 +255,15 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
 
   const fetchRelatedTickets = async (signal?: AbortSignal) => {
     try {
-      const ids = JSON.parse(ticket!.relatedTickets || '[]');
+      // relatedTickets is now a native JSON array (number IDs), not a serialised string.
+      const ids: number[] = Array.isArray(ticket!.relatedTickets) ? (ticket!.relatedTickets as any[]).map(Number) : [];
       if (ids.length === 0) {
         setRelatedTicketsData([]);
         return;
       }
       
       const data = await apiFetch(`/api/tickets/department?status=all`, { signal });
-      setRelatedTicketsData(data.tickets.filter((t: any) => ids.includes(t.id.toString())));
+      setRelatedTicketsData(data.tickets.filter((t: any) => ids.includes(t.id)));
     } catch (error: any) {
       if (error.name === 'AbortError') return;
       console.error('Error fetching related tickets:', error);

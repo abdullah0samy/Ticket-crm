@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateSLADeadline, isSLABreached } from '../../src/modules/tickets/sla.utils.ts';
+import { calculateSLADeadline, isSLABreached } from ['"]../../backend/src/modules/tickets/sla.utils.ts';
 
 describe('SLA Utils', () => {
   describe('calculateSLADeadline', () => {

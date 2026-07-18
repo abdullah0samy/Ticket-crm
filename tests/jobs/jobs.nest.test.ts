@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '../../src/prisma/prisma.service';
-import { PrismaModule } from '../../src/prisma/prisma.module';
-import { CronService } from '../../src/modules/jobs/cron.service';
+import { PrismaService } from ['"]../../backend/src/prisma/prisma.service';
+import { PrismaModule } from ['"]../../backend/src/prisma/prisma.module';
+import { CronService } from ['"]../../backend/src/modules/jobs/cron.service';
 import { ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import * as express from 'express';

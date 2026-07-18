@@ -1,7 +1,81 @@
 import { create } from 'zustand';
+import { apiUrl } from '../core/api.ts';
 
+// ---------------------------------------------------------------------------
+// In-memory token store
+//
+// The access token lives ONLY in this module-level variable — never in
+// localStorage, sessionStorage, or any other persistent browser storage.
+// XSS cannot exfiltrate it; it disappears on tab close.
+//
+// The refresh token lives ONLY in the httpOnly, SameSite=Strict cookie that
+// the backend sets. JS cannot read it. Silent renewal works by hitting
+// /api/auth/refresh, which the browser sends the cookie on automatically.
+//
+// Migration note: we read the token from localStorage once to avoid logging
+// out every existing user on upgrade, then immediately delete it so it is
+// never written back.
+// ---------------------------------------------------------------------------
+let _accessToken: string | null = (() => {
+  const legacy = localStorage.getItem('accessToken');
+  if (legacy) {
+    localStorage.removeItem('accessToken');   // delete legacy storage immediately
+    return legacy;
+  }
+  return null;
+})();
+
+export function getAccessToken(): string | null {
+  return _accessToken;
+}
+
+// ---------------------------------------------------------------------------
+// Silent refresh — called by apiFetch when it receives a 401.
+// Returns the new access token, or null if the refresh cookie has expired.
+// ---------------------------------------------------------------------------
+let _refreshPromise: Promise<string | null> | null = null;
+
+export async function refreshAccessToken(): Promise<string | null> {
+  // Deduplicate: if multiple concurrent requests all 401 at once, only one
+  // refresh call goes to the server.
+  if (_refreshPromise) return _refreshPromise;
+
+  _refreshPromise = (async () => {
+    try {
+      const res = await fetch(apiUrl('/api/auth/refresh'), {
+        method: 'POST',
+        credentials: 'include',   // sends the httpOnly refresh cookie
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) {
+        _accessToken = null;
+        return null;
+      }
+      const data = await res.json();
+      _accessToken = data.accessToken ?? null;
+      // Sync the Zustand store so components re-render if needed
+      useAuthStore.setState((s) => ({ ...s, accessToken: _accessToken }));
+      return _accessToken;
+    } catch {
+      _accessToken = null;
+      return null;
+    } finally {
+      _refreshPromise = null;
+    }
+  })();
+
+  return _refreshPromise;
+}
+
+// ---------------------------------------------------------------------------
+// Zustand store — holds user profile and exposes the token reference.
+// Components must NOT read the token from this store for auth headers;
+// apiFetch reads it directly from getAccessToken() instead so it always
+// has the latest value without a re-render cycle.
+// ---------------------------------------------------------------------------
 interface AuthState {
   user: any | null;
+  /** Exposed for the NotificationProvider / App.tsx to react to login/logout. */
   accessToken: string | null;
   setAuth: (user: any, accessToken: string) => void;
   logout: () => void;
@@ -9,14 +83,20 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
-  accessToken: localStorage.getItem('accessToken'),
+  accessToken: _accessToken,
+
   setAuth: (user, accessToken) => {
-    localStorage.setItem('accessToken', accessToken);
-    set({ user, accessToken });
+    _accessToken = accessToken;   // update module-level var immediately
+    set({ user, accessToken });   // trigger re-renders
   },
+
   logout: () => {
-    localStorage.removeItem('accessToken');
+    _accessToken = null;
     set({ user: null, accessToken: null });
-    fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+    // Fire-and-forget — clears the httpOnly refresh cookie server-side.
+    fetch(apiUrl('/api/auth/logout'), {
+      method: 'POST',
+      credentials: 'include',
+    }).catch(() => {});
   },
 }));

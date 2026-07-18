@@ -1,14 +1,18 @@
-import { Injectable, Inject, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Inject, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class AssetsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async findAll(pagination?: { page: number; limit: number }) {
+  async findAll(userRole: string, userDeptId: number | null, pagination?: { page: number; limit: number }) {
     const p = pagination || { page: 1, limit: 50 };
     const skip = (p.page - 1) * p.limit;
-    const where = { deletedAt: null };
+    const where: any = { deletedAt: null };
+    if (userRole !== 'super_admin') {
+      if (!userDeptId) return { data: [], total: 0, page: p.page, limit: p.limit };
+      where.departmentId = userDeptId;
+    }
     const [data, total] = await Promise.all([
       this.prisma.asset.findMany({
         where,
@@ -22,11 +26,15 @@ export class AssetsService {
     return { data, total, page: p.page, limit: p.limit };
   }
 
-  async create(userId: number, body: any) {
+  async create(userId: number, userRole: string, userDeptId: number | null, body: any) {
     const { name, serialNumber, type, location, departmentId, status, purchaseDate, warrantyExpiry } = body;
 
     if (!name || !type) {
       throw new BadRequestException({ error: 'Name and type are required' });
+    }
+
+    if (userRole !== 'super_admin' && userDeptId !== null && departmentId && parseInt(departmentId) !== userDeptId) {
+      throw new ForbiddenException('Cannot create asset for another department');
     }
 
     const asset = await this.prisma.asset.create({
@@ -49,9 +57,13 @@ export class AssetsService {
     return asset;
   }
 
-  async update(userId: number, id: number, body: any) {
+  async update(userId: number, userRole: string, userDeptId: number | null, id: number, body: any) {
     const oldAsset = await this.prisma.asset.findUnique({ where: { id } });
     if (!oldAsset || oldAsset.deletedAt) throw new NotFoundException('Asset not found');
+
+    if (userRole !== 'super_admin' && oldAsset.departmentId !== userDeptId) {
+      throw new ForbiddenException('Cannot update asset from another department');
+    }
 
     const { name, serialNumber, type, location, departmentId, status, purchaseDate, warrantyExpiry } = body;
 
@@ -93,7 +105,12 @@ export class AssetsService {
     return asset;
   }
 
-  async remove(userId: number, id: number) {
+  async remove(userId: number, userRole: string, userDeptId: number | null, id: number) {
+    const asset = await this.prisma.asset.findUnique({ where: { id } });
+    if (!asset || asset.deletedAt) throw new NotFoundException('Asset not found');
+    if (userRole !== 'super_admin' && userDeptId !== null && asset.departmentId !== userDeptId) {
+      throw new ForbiddenException('Cannot delete asset from another department');
+    }
     await this.prisma.asset.update({ where: { id }, data: { deletedAt: new Date() } });
     await this.prisma.auditLog.create({
       data: { userId, action: 'ASSET_DELETED', entityType: 'ASSET', entityId: id },

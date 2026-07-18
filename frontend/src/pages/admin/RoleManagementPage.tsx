@@ -14,6 +14,7 @@ import {
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface Permission {
@@ -56,12 +57,12 @@ export const RoleManagementPage: React.FC = () => {
     setLoading(true);
     try {
       const [rolesRes, permsRes] = await Promise.all([
-        fetch('/api/admin/roles', { headers: { Authorization: `Bearer ${accessToken}` } }),
-        fetch('/api/admin/permissions', { headers: { Authorization: `Bearer ${accessToken}` } })
+        apiFetch('/api/admin/roles'),
+        apiFetch('/api/admin/permissions')
       ]);
 
-      if (isMounted.current && rolesRes.ok) setRoles(await rolesRes.json());
-      if (isMounted.current && permsRes.ok) setPermissions(await permsRes.json());
+      if (isMounted.current && rolesRes) setRoles(rolesRes);
+      if (isMounted.current && permsRes) setPermissions(permsRes);
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       if (isMounted.current) console.error('Error fetching data:', error);
@@ -77,24 +78,16 @@ export const RoleManagementPage: React.FC = () => {
       const method = currentRole?.id ? 'PUT' : 'POST';
       const url = currentRole?.id ? `/api/admin/roles/${currentRole.id}` : '/api/admin/roles';
       
-      const res = await fetch(url, {
+      await apiFetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify({
           ...currentRole,
           permissionIds: selectedPermissionIds
         })
       });
 
-      if (res.ok) {
-        setShowModal(false);
-        fetchData();
-      } else {
-        alert('Error saving role');
-      }
+      setShowModal(false);
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving role:', error);
@@ -112,16 +105,10 @@ export const RoleManagementPage: React.FC = () => {
   const handleDelete = async (id: number) => {
     if (!confirm(t.deleteRoleConfirm)) return;
     try {
-      const res = await fetch(`/api/admin/roles/${id}`, {
+      await apiFetch(`/api/admin/roles/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) {
-        fetchData();
-      } else {
-        const data = await res.json();
-        alert(data.message || 'Error deleting role');
-      }
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error deleting role:', error);

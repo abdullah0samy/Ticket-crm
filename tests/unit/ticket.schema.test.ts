@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTicketSchema, ticketSearchSchema } from '../../src/common/schemas/tickets.schema.ts';
+import { createTicketSchema, ticketSearchSchema } from ['"]../../backend/src/common/schemas/tickets.schema.ts';
 
 describe('Ticket Validation Schemas', () => {
   describe('createTicketSchema', () => {

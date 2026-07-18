@@ -3,6 +3,9 @@ import { io, Socket } from 'socket.io-client';
 import { useAuthStore } from '../store/authStore.ts';
 import { useSettingsStore } from '../store/settingsStore.ts';
 
+const SOCKET_URL = (import.meta.env.VITE_API_BASE as string) || window.location.origin;
+
+
 interface Notification {
   id: string;
   title: string;
@@ -90,7 +93,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     socketRef.current?.disconnect();
     socketRef.current?.removeAllListeners();
 
-    const newSocket = io(window.location.origin, {
+    const newSocket = io(SOCKET_URL, {
       auth: { token: currentToken },
       reconnection: true,
       reconnectionAttempts: MAX_RECONNECT_ATTEMPTS,

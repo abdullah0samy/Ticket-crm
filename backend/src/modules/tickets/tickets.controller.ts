@@ -1,10 +1,13 @@
-import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards, UseInterceptors, HttpCode, HttpStatus, Inject, Req, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, Query, UseGuards, UseInterceptors, UsePipes, HttpCode, HttpStatus, Inject, Req, BadRequestException } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { TicketsService } from './tickets.service';
-import { createTicketSchema } from '../../common/schemas/tickets.schema';
+import { TicketQueryService } from './ticket-query.service';
+import { TicketBulkActionsService } from './ticket-bulk-actions.service';
+import { createTicketSchema, ticketSearchSchema } from '../../common/schemas/tickets.schema';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 
 @ApiTags('Tickets')
@@ -12,53 +15,55 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 @Controller('api/tickets')
 @UseGuards(JwtAuthGuard)
 export class TicketsController {
-  constructor(@Inject(TicketsService) private readonly ticketsService: TicketsService) {}
+  constructor(
+    @Inject(TicketsService) private readonly ticketsService: TicketsService,
+    @Inject(TicketQueryService) private readonly ticketQueryService: TicketQueryService,
+    @Inject(TicketBulkActionsService) private readonly ticketBulkService: TicketBulkActionsService,
+  ) {}
 
   @Post()
   @HttpCode(201)
   @Throttle({ auth: {} })
+  @UsePipes(new ZodValidationPipe(createTicketSchema))
   async create(@CurrentUser('id') userId: number, @Body() body: any) {
-    const parsed = createTicketSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({ message: 'Validation failed', errors: parsed.error.issues });
-    }
-    return this.ticketsService.create(userId, parsed.data);
+    return this.ticketsService.create(userId, body);
   }
 
   @Get('my')
   async findMy(@CurrentUser('id') userId: number, @Query() query: any) {
-    return this.ticketsService.findMy(userId, query);
+    return this.ticketQueryService.findMy(userId, query);
   }
 
   @Get('department')
   async findDepartment(@Req() req: any, @Query() query: any) {
-    return this.ticketsService.findDepartment(req.user.id, req.user.role, req.user.departmentId ?? null, query);
+    return this.ticketQueryService.findDepartment(req.user.id, req.user.role, req.user.departmentId ?? null, query);
   }
 
   @Get('search')
   @Throttle({ search: {} })
+  @UsePipes(new ZodValidationPipe(ticketSearchSchema))
   async search(@Req() req: any, @Query() query: any) {
-    return this.ticketsService.search(req.user.id, req.user.role, req.user.departmentId ?? null, query);
+    return this.ticketQueryService.search(req.user.id, req.user.role, req.user.departmentId ?? null, query);
   }
 
   @Get('archived')
   async findArchived(@Req() req: any, @Query() query: any) {
-    return this.ticketsService.findArchived(req.user.id, req.user.role, req.user.departmentId ?? null, query);
+    return this.ticketQueryService.findArchived(req.user.id, req.user.role, req.user.departmentId ?? null, query);
   }
 
   @Get('transferred')
   async findTransferred(@Req() req: any, @Query() query: any) {
-    return this.ticketsService.findTransferred(req.user.id, req.user.role, req.user.departmentId ?? null, query);
+    return this.ticketQueryService.findTransferred(req.user.id, req.user.role, req.user.departmentId ?? null, query);
   }
 
   @Get('form-data')
   async getFormData() {
-    return this.ticketsService.getFormData();
+    return this.ticketQueryService.getFormData();
   }
 
   @Get(':id')
   async findById(@Param('id') id: string, @Req() req: any) {
-    return this.ticketsService.findById(parseInt(id), req.user.id, req.user.role, req.user.departmentId ?? null);
+    return this.ticketQueryService.findById(parseInt(id), req.user.id, req.user.role, req.user.departmentId ?? null);
   }
 
   @Put(':id/status')
@@ -68,7 +73,7 @@ export class TicketsController {
 
   @Post('bulk-update-status')
   async bulkUpdateStatus(@Req() req: any, @Body() body: any) {
-    return this.ticketsService.bulkUpdateStatus(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
+    return this.ticketBulkService.bulkUpdateStatus(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
   }
 
   @Put(':id/assign')
@@ -78,7 +83,7 @@ export class TicketsController {
 
   @Post('bulk-assign')
   async bulkAssign(@Req() req: any, @Body() body: any) {
-    return this.ticketsService.bulkAssign(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
+    return this.ticketBulkService.bulkAssign(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
   }
 
   @Put(':id/transfer')
@@ -129,6 +134,6 @@ export class TicketsController {
 
   @Post('bulk-archive')
   async bulkArchive(@Req() req: any, @Body() body: any) {
-    return this.ticketsService.bulkArchive(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
+    return this.ticketBulkService.bulkArchive(req.user.id, req.user.role, req.user.departmentId ?? null, body, req.user.fullNameEn);
   }
 }

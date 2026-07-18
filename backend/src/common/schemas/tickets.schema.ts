@@ -24,6 +24,6 @@ export const createTicketSchema = z.object({
 
 export const ticketSearchSchema = z.object({
   q: z.string().min(2).max(100),
-  page: z.string().regex(/^\d+$/).transform(Number).optional().default(1),
-  limit: z.string().regex(/^\d+$/).transform(Number).optional().default(20)
+  page: z.string().regex(/^\d+$/).transform(Number).optional().default('1'),
+  limit: z.string().regex(/^\d+$/).transform(Number).optional().default('20')
 });

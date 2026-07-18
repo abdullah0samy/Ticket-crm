@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, Inject, HttpCode, Query } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, Inject, HttpCode, Query, Req } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -15,34 +15,35 @@ export class AssetsController {
 
   @Get()
   @UseGuards(RolesGuard)
-  @Roles('super_admin', 'supervisor', 'agent')
+  @Roles('super_admin', 'supervisor')
   async findAll(
+    @Req() req: any,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.assetsService.findAll({ page: Number(page) || 1, limit: Math.min(Number(limit) || 50, 100) });
+    return this.assetsService.findAll(req.user.role, req.user.departmentId ?? null, { page: Number(page) || 1, limit: Math.min(Number(limit) || 50, 100) });
   }
 
   @Post()
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor')
   @HttpCode(201)
-  async create(@CurrentUser('id') userId: number, @Body() body: any) {
-    return this.assetsService.create(userId, body);
+  async create(@Req() req: any, @CurrentUser('id') userId: number, @Body() body: any) {
+    return this.assetsService.create(userId, req.user.role, req.user.departmentId ?? null, body);
   }
 
   @Put(':id')
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor')
-  async update(@CurrentUser('id') userId: number, @Param('id') id: string, @Body() body: any) {
-    return this.assetsService.update(userId, parseInt(id), body);
+  async update(@Req() req: any, @CurrentUser('id') userId: number, @Param('id') id: string, @Body() body: any) {
+    return this.assetsService.update(userId, req.user.role, req.user.departmentId ?? null, parseInt(id), body);
   }
 
   @Delete(':id')
   @UseGuards(RolesGuard)
   @Roles('super_admin')
   @HttpCode(204)
-  async remove(@CurrentUser('id') userId: number, @Param('id') id: string) {
-    await this.assetsService.remove(userId, parseInt(id));
+  async remove(@Req() req: any, @CurrentUser('id') userId: number, @Param('id') id: string) {
+    await this.assetsService.remove(userId, req.user.role, req.user.departmentId ?? null, parseInt(id));
   }
 }

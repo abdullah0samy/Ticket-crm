@@ -10,7 +10,7 @@ vi.mock('motion/react', () => ({
   AnimatePresence: ({ children }: any) => children,
 }));
 
-vi.mock('../../src/store/authStore.ts', () => ({
+vi.mock('../../frontend/src/store/authStore.ts', () => ({
   useAuthStore: Object.assign(
     () => ({
       user: { id: 1, fullNameEn: 'Admin', role: 'super_admin', departmentId: 1 },
@@ -20,7 +20,7 @@ vi.mock('../../src/store/authStore.ts', () => ({
   ),
 }));
 
-vi.mock('../../src/store/settingsStore.ts', () => ({
+vi.mock('../../frontend/src/store/settingsStore.ts', () => ({
   useSettingsStore: () => ({ language: 'en', theme: 'light' }),
 }));
 
@@ -30,7 +30,7 @@ describe('NotificationProvider', () => {
   });
 
   it('renders children', async () => {
-    const { NotificationProvider } = await import('../../src/core/NotificationProvider.tsx');
+    const { NotificationProvider } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     render(
       <MemoryRouter>
@@ -44,7 +44,7 @@ describe('NotificationProvider', () => {
   });
 
   it('provides notification context with addNotification', async () => {
-    const { NotificationProvider, useNotifications } = await import('../../src/core/NotificationProvider.tsx');
+    const { NotificationProvider, useNotifications } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     function TestChild() {
       const { notifications, unreadCount, addNotification } = useNotifications();
@@ -78,7 +78,7 @@ describe('NotificationProvider', () => {
   });
 
   it('markAsRead updates notification read state', async () => {
-    const { NotificationProvider, useNotifications } = await import('../../src/core/NotificationProvider.tsx');
+    const { NotificationProvider, useNotifications } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     function TestChild() {
       const { notifications, unreadCount, addNotification, markAsRead } = useNotifications();
@@ -113,7 +113,7 @@ describe('NotificationProvider', () => {
   });
 
   it('markAllAsRead clears unread count', async () => {
-    const { NotificationProvider, useNotifications } = await import('../../src/core/NotificationProvider.tsx');
+    const { NotificationProvider, useNotifications } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     function TestChild() {
       const { unreadCount, addNotification, markAllAsRead } = useNotifications();
@@ -146,7 +146,7 @@ describe('NotificationProvider', () => {
   });
 
   it('clearNotifications empties the list', async () => {
-    const { NotificationProvider, useNotifications } = await import('../../src/core/NotificationProvider.tsx');
+    const { NotificationProvider, useNotifications } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     function TestChild() {
       const { notifications, addNotification, clearNotifications } = useNotifications();
@@ -179,7 +179,7 @@ describe('NotificationProvider', () => {
   });
 
   it('throws when useNotifications used outside provider', async () => {
-    const { useNotifications } = await import('../../src/core/NotificationProvider.tsx');
+    const { useNotifications } = await import('../../frontend/src/core/NotificationProvider.tsx');
 
     function BadChild() {
       useNotifications();

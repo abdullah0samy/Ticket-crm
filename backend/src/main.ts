@@ -10,13 +10,26 @@ import crypto from 'crypto';
 import { doubleCsrf } from 'csrf-csrf';
 
 async function bootstrap() {
-  // CRITICAL: Fail fast if JWT secrets are not configured
-  const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
-  const REFRESH_SECRET = process.env.JWT_REFRESH_SECRET;
-  if (!ACCESS_SECRET || !REFRESH_SECRET) {
-    console.error('🔴 CRITICAL: JWT secrets must be configured via environment variables!');
+  // CRITICAL: Fail fast if required environment variables are not configured.
+  // This mirrors the same pattern used in auth.utils.ts for JWT secrets.
+  // Add any new required env vars here — never use silent fallbacks for security config.
+  const requiredEnvVars: Record<string, string | undefined> = {
+    JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
+    JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
+    CSRF_SECRET: process.env.CSRF_SECRET,
+    FRONTEND_URL: process.env.FRONTEND_URL,
+  };
+  const missingVars = Object.entries(requiredEnvVars)
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (missingVars.length > 0) {
+    console.error(`🔴 CRITICAL: Missing required environment variables: ${missingVars.join(', ')}`);
+    console.error('  Set these in your .env file or deployment environment and restart.');
     process.exit(1);
   }
+  // Safe to assert non-null from this point forward — process.exit() above guarantees it.
+  const CSRF_SECRET = process.env.CSRF_SECRET as string;
+  const FRONTEND_URL = process.env.FRONTEND_URL as string;
 
   const app = await NestFactory.create(AppModule);
 
@@ -33,7 +46,7 @@ async function bootstrap() {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:", "https://*"],
-        connectSrc: ["'self'", "ws:", "wss:", process.env.FRONTEND_URL || 'https://yourdomain.com'],
+        connectSrc: ["'self'", "ws:", "wss:", FRONTEND_URL],
         objectSrc: ["'none'"],
         upgradeInsecureRequests: [],
       },
@@ -52,7 +65,7 @@ async function bootstrap() {
 
   // CORS (matching Express app.ts config)
   const corsOrigins = process.env.NODE_ENV === 'production'
-    ? [process.env.FRONTEND_URL || 'https://yourdomain.com']
+    ? [FRONTEND_URL]
     : ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'];
 
   app.enableCors({
@@ -68,7 +81,7 @@ async function bootstrap() {
   app.use(cookieParser());
 
   const csrfProtection = doubleCsrf({
-    getSecret: () => process.env.CSRF_SECRET || crypto.randomBytes(32).toString('hex'),
+    getSecret: () => CSRF_SECRET,
     getSessionIdentifier: (req) => req.ip || 'unknown',
     cookieName: 'x-csrf-token',
     cookieOptions: {
@@ -77,11 +90,11 @@ async function bootstrap() {
       path: '/',
     },
     size: 64,
-    getCsrfTokenFromRequest: (req) => req.headers['x-csrf-token'] as string,
+    getTokenFromRequest: (req) => req.headers['x-csrf-token'] as string,
   });
   app.use(csrfProtection.doubleCsrfProtection);
   app.use((req, res, next) => {
-    res.cookie('x-csrf-token', csrfProtection.generateCsrfToken(req, res), {
+    res.cookie('x-csrf-token', csrfProtection.generateToken(req, res), {
       sameSite: 'strict',
       secure: process.env.NODE_ENV === 'production',
       path: '/',

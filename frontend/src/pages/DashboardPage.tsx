@@ -3,7 +3,10 @@ import ErrorBanner from '../components/ErrorBanner.tsx';
 import { useAuthStore } from '../store/authStore.ts';
 import { useSettingsStore } from '../store/settingsStore.ts';
 import { translations } from '../core/translations.ts';
-import { apiFetch } from '../core/api.ts';
+import { apiDownload } from '../core/api.ts';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../core/queryKeys.ts';
+import { useDashboardSummary, useDashboardAht } from '../core/hooks/useAnalytics.ts';
 import { 
   Activity, 
   Ticket, 
@@ -93,18 +96,10 @@ interface AssetSummary {
 }
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [statusDist, setStatusDist] = useState<Distribution[]>([]);
-  const [priorityDist, setPriorityDist] = useState<Distribution[]>([]);
-  const [deptPerf, setDeptPerf] = useState<DeptPerformance[]>([]);
-  const [agentPerf, setAgentPerf] = useState<AgentPerformance[]>([]);
-  const [assetSummary, setAssetSummary] = useState<AssetSummary | null>(null);
-  const [ahtData, setAhtData] = useState<AhtData | null>(null);
-  const [recentActivity, setRecentActivity] = useState<any[]>([]);
-  const [exportHistory, setExportHistory] = useState<any[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const queryClient = useQueryClient();
+  const { data: summaryData, isLoading: isLoadingSummary, error: summaryError, refetch: refetchSummary } = useDashboardSummary();
+  const { data: ahtData, isLoading: isLoadingAht, error: ahtError, refetch: refetchAht } = useDashboardAht();
+
   const [activeTab, setActiveTab] = useState<'overview' | 'exports'>('overview');
   const [exportStartDate, setExportStartDate] = useState('');
   const [exportEndDate, setExportEndDate] = useState('');
@@ -113,25 +108,13 @@ export default function DashboardPage() {
   const { language } = useSettingsStore();
   const t = translations[language];
 
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-    const fetch = async () => {
-      try {
-        await fetchDashboardData(controller.signal);
-      } catch (error: any) {
-        if (isMounted) { setError(error?.message || 'Something went wrong'); console.error('Error fetching dashboard data:', error); }
-      }
-    };
-    fetch();
-    return () => {
-      controller.abort();
-      isMounted = false;
-    };
-  }, [refreshKey]);
+  const error = summaryError?.message || ahtError?.message || null;
+  const loading = isLoadingSummary || isLoadingAht;
 
   useEffect(() => {
-    const handleRefresh = () => setRefreshKey(k => k + 1);
+    const handleRefresh = () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+    };
     window.addEventListener('ws:ticket-created', handleRefresh);
     window.addEventListener('ws:ticket-status-updated', handleRefresh);
     window.addEventListener('ws:ticket-assigned', handleRefresh);
@@ -140,50 +123,16 @@ export default function DashboardPage() {
       window.removeEventListener('ws:ticket-status-updated', handleRefresh);
       window.removeEventListener('ws:ticket-assigned', handleRefresh);
     };
-  }, []);
+  }, [queryClient]);
 
-  const fetchDashboardData = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const data = await apiFetch('/api/analytics/dashboard-summary', { signal });
-      
-      setStats(data.stats);
-      setStatusDist(data.statusDistribution);
-      setPriorityDist(data.priorityDistribution);
-      setDeptPerf(data.departmentPerformance);
-      setRecentActivity(data.recentActivity);
-      setAgentPerf(data.agentPerformance);
-      setExportHistory(data.exportHistory || []);
-      setAssetSummary(data.assetSummary || null);
-      setAssetSummary(data.assetSummary || null);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching dashboard data:', error);
-    }
-
-    try {
-      const aht = await apiFetch('/api/analytics/aht', { signal });
-      setAhtData(aht);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching AHT data:', error);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
-
-  const fetchExportHistory = async (signal?: AbortSignal) => {
-    try {
-      const res = await apiFetch('/api/analytics/exports', { signal });
-      setExportHistory(Array.isArray(res) ? res : res.data);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching export history:', error);
-    }
-  };
+  const stats = summaryData?.stats;
+  const statusDist = summaryData?.statusDistribution || [];
+  const priorityDist = summaryData?.priorityDistribution || [];
+  const deptPerf = summaryData?.departmentPerformance || [];
+  const agentPerf = summaryData?.agentPerformance || [];
+  const recentActivity = summaryData?.recentActivity || [];
+  const assetSummary = summaryData?.assetSummary || null;
+  const exportHistory = summaryData?.exportHistory || [];
 
   const handleExport = async () => {
     try {
@@ -191,22 +140,16 @@ export default function DashboardPage() {
         startDate: exportStartDate,
         endDate: exportEndDate
       });
-      const res = await fetch(`/api/analytics/export?${params}`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `tickets_report_${new Date().toISOString().split('T')[0]}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        fetchExportHistory();
-      }
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      const blob = await apiDownload(`/api/analytics/export?${params}`);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tickets_report_${new Date().toISOString().split('T')[0]}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+    } catch (error: any) {
       console.error('Export error:', error);
     }
   };
@@ -217,7 +160,7 @@ export default function DashboardPage() {
 
   return (
     <>
-    <ErrorBanner error={error} onRetry={() => { setError(null); fetchDashboardData(); }} onDismiss={() => setError(null)} />
+    <ErrorBanner error={error} onRetry={() => { refetchSummary(); refetchAht(); }} onDismiss={() => {}} />
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

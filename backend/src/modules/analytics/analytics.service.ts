@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EXPORTS_DIR } from '../../core/paths';
 import path from 'path';
@@ -19,7 +19,23 @@ export class AnalyticsService {
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
+  private async checkAnalyticsPermission(userId: number, userRole: string, userDeptId: number | null | undefined): Promise<boolean> {
+    if (userRole === 'super_admin') return true;
+    if (!userDeptId) return false;
+    const [userOverride, dept] = await Promise.all([
+      this.prisma.userPermissionOverride.findUnique({ where: { userId } }),
+      this.prisma.department.findUnique({ where: { id: Number(userDeptId) }, include: { defaultPermissions: true } }),
+    ]);
+    if (userOverride && userOverride.canViewAnalytics !== null) return Boolean(userOverride.canViewAnalytics);
+    if (dept?.defaultPermissions && dept.defaultPermissions.canViewAnalytics !== null) return Boolean(dept.defaultPermissions.canViewAnalytics);
+    if (userRole === 'supervisor') return true;
+    return false;
+  }
+
   async getDashboardSummary(userRole: string, userId: number, userDeptId: number | null | undefined) {
+    if (!await this.checkAnalyticsPermission(userId, userRole, userDeptId)) {
+      throw new ForbiddenException({ message: 'You do not have permission to view analytics', code: 'ANALYTICS_FORBIDDEN' });
+    }
     const baseWhere = getBaseTicketFilter(userRole, userId, userDeptId);
     const baseWhereArchived = { ...baseWhere, isArchived: false };
 
@@ -36,15 +52,17 @@ export class AnalyticsService {
     const [statusDistribution, priorityDistribution, departmentPerformanceArr, recentActivity, agentPerformanceArr, exportHistory, assets, resolvedTicketsForAvg] = await Promise.all([
       this.prisma.ticket.groupBy({ by: ['status'], where: baseWhereArchived, _count: { _all: true } }),
       this.prisma.ticket.groupBy({ by: ['priority'], where: baseWhereArchived, _count: { _all: true } }),
-      userRole !== 'end_user'
-        ? this.prisma.department.findMany({ where: { deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } })
+      userRole === 'super_admin' || userRole === 'supervisor'
+        ? (userRole === 'supervisor' && userDeptId
+            ? this.prisma.department.findMany({ where: { id: userDeptId, deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } })
+            : this.prisma.department.findMany({ where: { deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } }))
         : Promise.resolve([]),
       userRole === 'super_admin'
         ? this.prisma.auditLog.findMany({ take: 10, orderBy: { createdAt: 'desc' }, include: { user: { select: { fullNameAr: true, fullNameEn: true, avatarUrl: true } } } })
         : Promise.resolve([]),
       (userRole === 'super_admin' || userRole === 'supervisor')
         ? this.prisma.user.findMany({
-            where: { role: { in: ['agent', 'supervisor'] }, deletedAt: null },
+            where: { role: { in: ['agent', 'supervisor'] }, deletedAt: null, ...(userRole === 'supervisor' && userDeptId ? { departmentId: userDeptId } : {}) },
             select: { id: true, fullNameEn: true, fullNameAr: true, department: { select: { nameEn: true } },
               ticketsAssigned: { where: { status: { in: ['resolved', 'closed'] } }, select: { createdAt: true, completedAt: true, firstResponseAt: true, slaDeadline: true, status: true } } },
           })
@@ -52,7 +70,11 @@ export class AnalyticsService {
       userRole === 'super_admin'
         ? this.prisma.exportHistory.findMany({ orderBy: { createdAt: 'desc' }, take: 20, include: { exportedBy: { select: { fullNameAr: true, fullNameEn: true } } } })
         : this.prisma.exportHistory.findMany({ where: { exportedById: userId }, orderBy: { createdAt: 'desc' }, take: 20, include: { exportedBy: { select: { fullNameAr: true, fullNameEn: true } } } }),
-      this.prisma.asset.findMany(),
+      (userRole === 'super_admin')
+        ? this.prisma.asset.findMany()
+        : (userDeptId
+            ? this.prisma.asset.findMany({ where: { departmentId: userDeptId } })
+            : Promise.resolve([])),
       this.prisma.ticket.findMany({ where: { ...baseWhereArchived, completedAt: { not: null }, status: { in: ['resolved', 'closed'] } }, select: { createdAt: true, completedAt: true, slaDeadline: true } }),
     ]);
 
@@ -268,8 +290,8 @@ export class AnalyticsService {
         });
         canExport = dept?.defaultPermissions?.canExportData ?? null;
       }
-      // Default: supervisors can export; agents cannot unless explicitly granted
-      if (canExport === false || (canExport === null && userRole === 'agent')) {
+      // Default: supervisors can export; agents and end_users cannot unless explicitly granted
+      if (canExport === false || (canExport === null && (userRole === 'agent' || userRole === 'end_user'))) {
         throw new (await import('@nestjs/common')).ForbiddenException({ message: 'You do not have permission to export data', code: 'EXPORT_FORBIDDEN' });
       }
     }

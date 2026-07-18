@@ -3,6 +3,7 @@ import { useAuthStore } from '../store/authStore.ts';
 import { LogIn, LifeBuoy, Globe, Moon, Sun, Eye, EyeOff } from 'lucide-react';
 import { useSettingsStore } from '../store/settingsStore.ts';
 import { translations } from '../core/translations.ts';
+import { apiUrl } from '../core/api.ts';
 import { motion } from 'motion/react';
 
 export default function Login() {
@@ -25,7 +26,7 @@ export default function Login() {
     setError('');
 
     try {
-      const response = await fetch('/api/auth/login', {
+      const response = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ identifier, password }),

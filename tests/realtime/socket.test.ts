@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { verifyAccessToken } from '../../src/modules/auth/auth.utils';
+import { verifyAccessToken } from ['"]../../backend/src/modules/auth/auth.utils';
 
-vi.mock('../../src/modules/auth/auth.utils', () => ({
+vi.mock('../../backend/src/modules/auth/auth.utils', () => ({
   verifyAccessToken: vi.fn(),
 }));
 
@@ -39,7 +39,7 @@ function makeFakeSocket(data?: any) {
 
 describe('Socket server auth middleware (gateway handleConnection)', () => {
   it('rejects connection without token', async () => {
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -51,7 +51,7 @@ describe('Socket server auth middleware (gateway handleConnection)', () => {
 
   it('rejects connection with invalid token', async () => {
     vi.mocked(verifyAccessToken).mockImplementation(() => { throw new Error('jwt malformed'); });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -64,7 +64,7 @@ describe('Socket server auth middleware (gateway handleConnection)', () => {
   it('accepts connection with valid token', async () => {
     const decoded = { id: 1, role: 'super_admin', departmentId: null };
     vi.mocked(verifyAccessToken).mockReturnValue(decoded);
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -78,7 +78,7 @@ describe('Socket server auth middleware (gateway handleConnection)', () => {
 describe('Socket connection event handlers', () => {
   it('super_admin can join any department', async () => {
     vi.mocked(verifyAccessToken).mockReturnValue({ id: 1, role: 'super_admin' });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -90,7 +90,7 @@ describe('Socket connection event handlers', () => {
 
   it('agent can only join own department', async () => {
     vi.mocked(verifyAccessToken).mockReturnValue({ id: 2, role: 'agent', departmentId: 3 });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -104,7 +104,7 @@ describe('Socket connection event handlers', () => {
 
   it('user can only join own user room', async () => {
     vi.mocked(verifyAccessToken).mockReturnValue({ id: 10, role: 'end_user' });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -116,7 +116,7 @@ describe('Socket connection event handlers', () => {
 
   it('any authenticated user can join a ticket room', async () => {
     vi.mocked(verifyAccessToken).mockReturnValue({ id: 1, role: 'agent' });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -128,7 +128,7 @@ describe('Socket connection event handlers', () => {
 
   it('handles leave-ticket', async () => {
     vi.mocked(verifyAccessToken).mockReturnValue({ id: 1, role: 'agent' });
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     gateway.server = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) } as any;
 
@@ -141,7 +141,7 @@ describe('Socket connection event handlers', () => {
 
 describe('emitTo helpers', () => {
   it('emitToDept sends to dept room', async () => {
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     const mockIo = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) };
     gateway.server = mockIo as any;
@@ -151,7 +151,7 @@ describe('emitTo helpers', () => {
   });
 
   it('emitToUser sends to user room', async () => {
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     const mockIo = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) };
     gateway.server = mockIo as any;
@@ -161,7 +161,7 @@ describe('emitTo helpers', () => {
   });
 
   it('emitToTicket sends to ticket room', async () => {
-    const { TicketGateway } = await import('../../src/gateways/ticket.gateway');
+    const { TicketGateway } = await import('../../backend/src/gateways/ticket.gateway');
     const gateway = new TicketGateway();
     const mockIo = { to: vi.fn().mockReturnValue({ emit: vi.fn() }) };
     gateway.server = mockIo as any;

@@ -27,8 +27,6 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException({
         message: 'Insufficient permissions',
         code: 'FORBIDDEN',
-        requiredRoles,
-        yourRole: user.role,
       });
     }
 

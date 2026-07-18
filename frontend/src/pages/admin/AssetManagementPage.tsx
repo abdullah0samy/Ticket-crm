@@ -3,6 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { 
   Plus, 
   Search, 
@@ -71,15 +72,14 @@ export default function AssetManagementPage() {
 
   const fetchData = async () => {
     try {
-      const headers = { Authorization: `Bearer ${accessToken}` };
       const [assetsRes, deptsRes] = await Promise.all([
-        fetch('/api/assets', { headers }),
-        fetch('/api/admin/departments', { headers })
+        apiFetch('/api/assets'),
+        apiFetch('/api/admin/departments')
       ]);
       
-      if (isMounted.current && assetsRes.ok && deptsRes.ok) {
-        setAssets(await assetsRes.json());
-        setDepartments(await deptsRes.json());
+      if (isMounted.current && assetsRes && deptsRes) {
+        setAssets(assetsRes);
+        setDepartments(deptsRes);
       }
     } catch (error) {
       setError(error?.message || 'Something went wrong');
@@ -95,30 +95,24 @@ export default function AssetManagementPage() {
       const method = editingAsset ? 'PUT' : 'POST';
       const url = editingAsset ? `/api/assets/${editingAsset.id}` : '/api/assets';
       
-      const res = await fetch(url, {
+      await apiFetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify(formData)
       });
 
-      if (res.ok) {
-        setIsModalOpen(false);
-        setEditingAsset(null);
-        setFormData({
-          name: '',
-          serialNumber: '',
-          type: 'IT Hardware',
-          location: '',
-          departmentId: null,
-          status: 'active',
-          purchaseDate: '',
-          warrantyExpiry: ''
-        });
-        fetchData();
-      }
+      setIsModalOpen(false);
+      setEditingAsset(null);
+      setFormData({
+        name: '',
+        serialNumber: '',
+        type: 'IT Hardware',
+        location: '',
+        departmentId: null,
+        status: 'active',
+        purchaseDate: '',
+        warrantyExpiry: ''
+      });
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving asset:', error);
@@ -128,11 +122,10 @@ export default function AssetManagementPage() {
   const handleDelete = async (id: number) => {
     if (!confirm(t.deleteAssetConfirm)) return;
     try {
-      const res = await fetch(`/api/assets/${id}`, {
+      await apiFetch(`/api/assets/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) fetchData();
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error deleting asset:', error);

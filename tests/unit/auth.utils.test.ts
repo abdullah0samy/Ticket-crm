@@ -9,7 +9,7 @@ import {
   generateRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
-} from '../../src/modules/auth/auth.utils.ts';
+} from ['"]../../backend/src/modules/auth/auth.utils.ts';
 
 describe('Auth Utils - Token Generation & Verification', () => {
   const mockUser = {

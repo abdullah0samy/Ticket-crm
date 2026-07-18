@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useAuthStore } from './store/authStore.ts';
 import { useSettingsStore } from './store/settingsStore.ts';
 import { translations } from './core/translations.ts';
+import { apiUrl } from './core/api.ts';
 import Login from './pages/Login.tsx';
 import BuildingsPage from './pages/admin/BuildingsPage.tsx';
 import FloorsPage from './pages/admin/FloorsPage.tsx';
@@ -135,7 +136,7 @@ function AppContent() {
 
     if (accessToken && !user && !isFetching) {
       setIsFetching(true);
-      fetch('/api/users/me', {
+      fetch(apiUrl('/api/users/me'), {
         headers: { Authorization: `Bearer ${accessToken}` },
         credentials: 'include',
         signal: controller.signal

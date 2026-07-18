@@ -9,6 +9,55 @@ datasource db {
   // ?connection_limit=20&pool_timeout=30&connect_timeout=10
 }
 
+// ---------------------------------------------------------------------------
+// Enums — previously plain String fields with no DB-level constraint.
+// Values match exactly what workflow.constants.ts and application code use.
+// ---------------------------------------------------------------------------
+
+enum TicketStatus {
+  pending
+  in_progress
+  on_hold
+  resolved
+  closed
+
+  @@map("ticket_status")
+}
+
+enum TicketPriority {
+  low
+  normal
+  high
+  critical
+
+  @@map("ticket_priority")
+}
+
+enum UserRole {
+  super_admin
+  supervisor
+  agent
+  end_user
+
+  @@map("user_role")
+}
+
+enum DeptType {
+  SENDER_ONLY
+  RECEIVER_ONLY
+  BOTH
+
+  @@map("dept_type_enum")
+}
+
+enum HoldingStatus {
+  internal
+  external
+
+  @@map("holding_status_enum")
+}
+
+
 model DeptPermissions {
   id                    Int          @id @default(autoincrement())
   canReceiveTickets     Boolean      @default(true) @map("can_receive_tickets")
@@ -17,9 +66,9 @@ model DeptPermissions {
   canAssignTickets      Boolean      @default(true) @map("can_assign_tickets")
   canChangeStatus       Boolean      @default(true) @map("can_change_status")
   canTransferTickets    Boolean      @default(true) @map("can_transfer_tickets")
-  canArchiveTickets     Boolean      @default(true) @map("can_archive_tickets")
-  canExportData         Boolean      @default(true) @map("can_export_data")
-  canViewAnalytics      Boolean      @default(true) @map("can_view_analytics")
+  canArchiveTickets     Boolean      @default(false) @map("can_archive_tickets")
+  canExportData         Boolean      @default(false) @map("can_export_data")
+  canViewAnalytics      Boolean      @default(false) @map("can_view_analytics")
   canManageTeamNotes    Boolean      @default(true) @map("can_manage_team_notes")
   canManageDeptUsers    Boolean      @default(false) @map("can_manage_dept_users")
   canViewAuditLogs      Boolean      @default(false) @map("can_view_audit_logs")
@@ -62,7 +111,7 @@ model Department {
   nameEn                 String                  @map("name_en")
   descriptionAr          String?                 @map("description_ar")
   descriptionEn          String?                 @map("description_en")
-  deptType               String                  @default("RECEIVER_ONLY") @map("dept_type")
+  deptType               DeptType                @default(RECEIVER_ONLY) @map("dept_type")
   defaultPermissionsId   Int                     @map("default_permissions_id")
   slaHours               Int                     @default(24) @map("sla_hours")
   isActive               Boolean                 @default(true) @map("is_active")
@@ -106,8 +155,7 @@ model User {
   passwordHash        String                  @map("password_hash")
   fullNameAr          String                  @map("full_name_ar")
   fullNameEn          String?                 @map("full_name_en")
-  role                String                  @default("end_user")
-  roleId              Int?                    @map("role_id")
+  role                UserRole                @default(end_user)
   departmentId        Int?                    @map("department_id")
   avatarUrl           String?                 @map("avatar_url")
   about               String?                 @map("about")
@@ -137,32 +185,10 @@ model User {
   knowledgeArticles   KnowledgeArticle[]
   permissionsOverride UserPermissionOverride?
   department          Department?             @relation(fields: [departmentId], references: [id])
-  userRole            Role?                   @relation(fields: [roleId], references: [id])
 
   @@map("users")
 }
 
-model Role {
-  id          Int          @id @default(autoincrement())
-  name        String       @unique
-  description String?
-  permissions Permission[]
-  users       User[]
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
-
-  @@map("roles")
-}
-
-model Permission {
-  id          Int      @id @default(autoincrement())
-  name        String   @unique
-  description String?
-  roles       Role[]
-  createdAt   DateTime @default(now()) @map("created_at")
-
-  @@map("permissions")
-}
 
 model UserPermissionOverride {
   id                     Int      @id @default(autoincrement())
@@ -180,7 +206,9 @@ model UserPermissionOverride {
   canManageDeptUsers     Boolean? @map("can_manage_dept_users")
   canViewAuditLogs       Boolean? @map("can_view_audit_logs")
   canManageKnowledgeBase Boolean? @map("can_manage_knowledge_base")
-  allowedTransferDeptIds String?  @map("allowed_transfer_dept_ids")
+  /// Array of department IDs the user is allowed to transfer tickets to.
+  /// Stored as a native JSON array; replaces the previous serialised String.
+  allowedTransferDeptIds Json?    @map("allowed_transfer_dept_ids")
   user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_permission_overrides")
@@ -221,14 +249,17 @@ model Ticket {
   departmentId             Int                   @map("department_id")
   assignedToId             Int?                  @map("assigned_to")
   ticketTypeId             Int?                  @map("ticket_type_id")
-  status                   String                @default("pending")
-  priority                 String                @default("normal")
-  holdingStatus            String                @default("internal") @map("holding_status")
+  status                   TicketStatus          @default(pending)
+  priority                 TicketPriority        @default(normal)
+  holdingStatus            HoldingStatus         @default(internal) @map("holding_status")
   slaDeadline              DateTime?             @map("sla_deadline")
   slaWarningSent           Boolean               @default(false) @map("sla_warning_sent")
   slaBreachSent            Boolean               @default(false) @map("sla_breach_sent")
   dueDate                  DateTime?             @map("due_date")
-  relatedTickets           String?               @map("related_tickets") // Stored as JSON array string
+  /// Related ticket IDs as a native JSON array.
+  /// Previously stored as a hand-serialised JSON string — now JSONB for
+  /// safe querying and type safety. Read sites no longer need JSON.parse().
+  relatedTickets           Json?               @map("related_tickets")
   currentQueueEntryAt      DateTime              @default(now()) @map("current_queue_entry_at")
   firstResponseAt          DateTime?             @map("first_response_at")
   completedAt              DateTime?             @map("completed_at")

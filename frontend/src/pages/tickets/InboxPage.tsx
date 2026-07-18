@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
-import { apiFetch } from '../../core/api.ts';
+import { apiFetch, apiUrl } from '../../core/api.ts';
 import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { 
   Inbox, 
@@ -154,7 +154,7 @@ export default function InboxPage() {
     if (!status || selectedTickets.length === 0) return;
     setBulkActionLoading(true);
     try {
-      const res = await fetch('/api/tickets/bulk-update-status', {
+      const res = await fetch(apiUrl('/api/tickets/bulk-update-status'), {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -178,7 +178,7 @@ export default function InboxPage() {
     if (!agentId || selectedTickets.length === 0) return;
     setBulkActionLoading(true);
     try {
-      const res = await fetch('/api/tickets/bulk-assign', {
+      const res = await fetch(apiUrl('/api/tickets/bulk-assign'), {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -204,7 +204,7 @@ export default function InboxPage() {
     
     setBulkActionLoading(true);
     try {
-      const res = await fetch('/api/tickets/bulk-archive', {
+      const res = await fetch(apiUrl('/api/tickets/bulk-archive'), {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

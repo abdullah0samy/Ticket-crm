@@ -3,6 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { Layers, Plus, Edit2, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -46,13 +47,11 @@ export default function FloorsPage() {
   const fetchData = async () => {
     try {
       const [floorsRes, buildingsRes] = await Promise.all([
-        fetch('/api/admin/floors', { headers: { Authorization: `Bearer ${accessToken}` } }),
-        fetch('/api/admin/buildings', { headers: { Authorization: `Bearer ${accessToken}` } })
+        apiFetch('/api/admin/floors'),
+        apiFetch('/api/admin/buildings')
       ]);
-      const floorsData = await floorsRes.json();
-      const buildingsData = await buildingsRes.json();
-      if (isMounted.current) setFloors(floorsData);
-      if (isMounted.current) setBuildings(buildingsData);
+      if (isMounted.current) setFloors(floorsRes);
+      if (isMounted.current) setBuildings(buildingsRes);
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       if (isMounted.current) console.error('Error fetching data:', error);
@@ -67,21 +66,15 @@ export default function FloorsPage() {
     const method = editingFloor ? 'PUT' : 'POST';
 
     try {
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
-        body: JSON.stringify(formData)
-      });
+await apiFetch(url, {
+      method,
+      body: JSON.stringify(formData)
+    });
 
-      if (res.ok) {
-        fetchData();
-        setIsModalOpen(false);
-        setEditingFloor(null);
-        setFormData({ nameAr: '', nameEn: '', buildingId: '', isActive: true });
-      }
+    fetchData();
+    setIsModalOpen(false);
+    setEditingFloor(null);
+    setFormData({ nameAr: '', nameEn: '', buildingId: '', isActive: true });
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving floor:', error);
@@ -91,11 +84,10 @@ export default function FloorsPage() {
   const handleDelete = async (id: number) => {
     if (!confirm(language === 'ar' ? 'هل أنت متأكد من حذف هذا الطابق؟' : 'Are you sure you want to delete this floor?')) return;
     try {
-      const res = await fetch(`/api/admin/floors/${id}`, {
+      await apiFetch(`/api/admin/floors/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) fetchData();
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error deleting floor:', error);

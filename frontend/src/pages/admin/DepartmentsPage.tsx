@@ -3,6 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { Users, Plus, Edit2, Trash2, X, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -47,10 +48,7 @@ export default function DepartmentsPage() {
 
   const fetchDepartments = async () => {
     try {
-      const res = await fetch('/api/admin/departments', {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      const data = await res.json();
+      const data = await apiFetch('/api/admin/departments');
       if (isMounted.current) setDepartments(data);
     } catch (error) {
       setError(error?.message || 'Something went wrong');
@@ -66,28 +64,21 @@ export default function DepartmentsPage() {
     const method = editingDept ? 'PUT' : 'POST';
 
     try {
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
-        body: JSON.stringify(formData)
-      });
-
-      if (res.ok) {
-        fetchDepartments();
-        setIsModalOpen(false);
-        setEditingDept(null);
-        setFormData({ 
-          nameAr: '', 
-          nameEn: '', 
-          descriptionAr: '', 
-          descriptionEn: '', 
-          deptType: 'RECEIVER_ONLY', 
-          isActive: true 
-        });
-      }
+await apiFetch(url, {
+      method,
+      body: JSON.stringify(formData)
+    });
+    fetchDepartments();
+    setIsModalOpen(false);
+    setEditingDept(null);
+    setFormData({ 
+      nameAr: '', 
+      nameEn: '', 
+      descriptionAr: '', 
+      descriptionEn: '', 
+      deptType: 'RECEIVER_ONLY', 
+      isActive: true 
+    });
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving department:', error);

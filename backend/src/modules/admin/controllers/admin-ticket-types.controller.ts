@@ -9,11 +9,13 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 @ApiTags('Admin - Ticket Types')
 @ApiBearerAuth()
 @Controller('api/admin/ticket-types')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('super_admin', 'supervisor', 'agent')
 export class AdminTicketTypesController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @Get()
+  @Roles('super_admin', 'supervisor', 'agent')
   async findAll() {
     return this.prisma.ticketType.findMany({
       include: { department: true },
@@ -22,7 +24,6 @@ export class AdminTicketTypesController {
   }
 
   @Post()
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async create(@Body() body: { nameAr: string; nameEn: string; departmentId?: number | string; color?: string; displayOrder?: number | string; isActive?: boolean; slaHours?: number | string | null }, @CurrentUser('id') userId: number) {
     if (!body.nameAr || !body.nameEn) {
@@ -53,7 +54,6 @@ export class AdminTicketTypesController {
   }
 
   @Put(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async update(@Param('id') id: string, @CurrentUser('id') userId: number, @Body() body: { nameAr?: string; nameEn?: string; departmentId?: number | string | null; color?: string; displayOrder?: number | string; isActive?: boolean; slaHours?: number | string | null }) {
     const oldType = await this.prisma.ticketType.findUnique({ where: { id: parseInt(id) } });
@@ -83,7 +83,6 @@ export class AdminTicketTypesController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async remove(@Param('id') id: string, @CurrentUser('id') userId: number) {
     const type = await this.prisma.ticketType.findUnique({ where: { id: parseInt(id) } });

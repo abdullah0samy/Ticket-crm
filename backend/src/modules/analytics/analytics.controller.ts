@@ -17,21 +17,29 @@ export class AnalyticsController {
   constructor(@Inject(AnalyticsService) private readonly analyticsService: AnalyticsService) {}
 
   @Get('dashboard-summary')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getDashboardSummary(@Req() req: any) {
     return this.analyticsService.getDashboardSummary(req.user.role, req.user.id, req.user.departmentId ?? null);
   }
 
   @Get('stats')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getStats(@Req() req: any) {
     return this.analyticsService.getStats(req.user.role, req.user.id, req.user.departmentId ?? null);
   }
 
   @Get('status-distribution')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getStatusDistribution(@Req() req: any) {
     return this.analyticsService.getStatusDistribution(req.user.role, req.user.id, req.user.departmentId ?? null);
   }
 
   @Get('priority-distribution')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getPriorityDistribution(@Req() req: any) {
     return this.analyticsService.getPriorityDistribution(req.user.role, req.user.id, req.user.departmentId ?? null);
   }
@@ -39,8 +47,8 @@ export class AnalyticsController {
   @Get('department-performance')
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor')
-  async getDepartmentPerformance() {
-    return this.analyticsService.getDepartmentPerformance();
+  async getDepartmentPerformance(@Req() req: any) {
+    return this.analyticsService.getDepartmentPerformance(req.user.role, req.user.departmentId ?? null);
   }
 
   @Get('recent-activity')
@@ -58,16 +66,22 @@ export class AnalyticsController {
   }
 
   @Get('aht')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getAHT(@Req() req: any) {
     return this.analyticsService.getAHT(req.user.role, req.user.id, req.user.departmentId ?? null);
   }
 
   @Get('exports')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async getExports(@Req() req: any, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.analyticsService.getExports(req.user.role, req.user.id, page, limit);
   }
 
   @Get('export')
+  @UseGuards(RolesGuard)
+  @Roles('super_admin', 'supervisor', 'agent')
   async exportExcel(@Res() res: Response, @Req() req: any, @Query('startDate') startDate?: string, @Query('endDate') endDate?: string) {
     const { filePath, fileName } = await this.analyticsService.exportExcel(req.user.id, req.user.role, req.user.departmentId ?? null, startDate, endDate);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

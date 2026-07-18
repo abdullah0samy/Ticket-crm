@@ -3,6 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { Building2, Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -37,10 +38,7 @@ export default function BuildingsPage() {
 
   const fetchBuildings = async () => {
     try {
-      const res = await fetch('/api/admin/buildings', {
-        headers: { Authorization: `Bearer ${accessToken}` }
-      });
-      const data = await res.json();
+      const data = await apiFetch('/api/admin/buildings');
       if (isMounted.current) setBuildings(data);
     } catch (error) {
       setError(error?.message || 'Something went wrong');
@@ -56,21 +54,14 @@ export default function BuildingsPage() {
     const method = editingBuilding ? 'PUT' : 'POST';
 
     try {
-      const res = await fetch(url, {
+      await apiFetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify(formData)
       });
-
-      if (res.ok) {
-        fetchBuildings();
-        setIsModalOpen(false);
-        setEditingBuilding(null);
-        setFormData({ nameAr: '', nameEn: '', isActive: true });
-      }
+      fetchBuildings();
+      setIsModalOpen(false);
+      setEditingBuilding(null);
+      setFormData({ nameAr: '', nameEn: '', isActive: true });
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving building:', error);
@@ -80,11 +71,10 @@ export default function BuildingsPage() {
   const handleDelete = async (id: number) => {
     if (!confirm(language === 'ar' ? 'هل أنت متأكد من حذف هذا المبنى؟' : 'Are you sure you want to delete this building?')) return;
     try {
-      const res = await fetch(`/api/admin/buildings/${id}`, {
+      await apiFetch(`/api/admin/buildings/${id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
       });
-      if (res.ok) fetchBuildings();
+      fetchBuildings();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error deleting building:', error);

@@ -4,7 +4,7 @@ import {
   TICKET_PRIORITIES,
   ALLOWED_TRANSITIONS,
   PRIORITY_SLA_MODIFIERS,
-} from '../../src/modules/tickets/workflow.constants.ts';
+} from ['"]../../backend/src/modules/tickets/workflow.constants.ts';
 
 describe('Workflow Constants', () => {
   describe('TICKET_STATUSES', () => {

@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
+import { apiFetch } from '../../core/api.ts';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface User {
@@ -90,17 +91,16 @@ export const UserManagementPage: React.FC = () => {
     setLoading(true);
     try {
       const [usersRes, rolesRes, deptsRes] = await Promise.all([
-        fetch('/api/admin/users', { headers: { Authorization: `Bearer ${accessToken}` }, signal }),
-        fetch('/api/admin/roles', { headers: { Authorization: `Bearer ${accessToken}` }, signal }),
-        fetch('/api/admin/departments', { headers: { Authorization: `Bearer ${accessToken}` }, signal })
+        apiFetch('/api/admin/users', { signal }),
+        apiFetch('/api/admin/roles', { signal }),
+        apiFetch('/api/admin/departments', { signal })
       ]);
 
-      if (usersRes.ok) {
-        const json = await usersRes.json();
-        setUsers(Array.isArray(json) ? json : json.data);
+      if (usersRes) {
+        setUsers(Array.isArray(usersRes) ? usersRes : usersRes.data);
       }
-      if (rolesRes.ok) setRoles(await rolesRes.json());
-      if (deptsRes.ok) setDepartments(await deptsRes.json());
+      if (rolesRes) setRoles(rolesRes);
+      if (deptsRes) setDepartments(deptsRes);
     } catch (error: any) {
       if (error.name === 'AbortError') return;
       setError(error?.message || 'Something went wrong');
@@ -117,22 +117,13 @@ export const UserManagementPage: React.FC = () => {
       const method = currentUser?.id ? 'PUT' : 'POST';
       const url = currentUser?.id ? `/api/admin/users/${currentUser.id}` : '/api/admin/users';
       
-      const res = await fetch(url, {
+      await apiFetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify(currentUser)
       });
 
-      if (res.ok) {
-        setShowModal(false);
-        fetchData();
-      } else {
-        const data = await res.json();
-        alert(data.message || 'Error saving user');
-      }
+      setShowModal(false);
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error saving user:', error);
@@ -147,22 +138,14 @@ export const UserManagementPage: React.FC = () => {
     
     setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/admin/users/${currentUser.id}/reset-password`, {
+      await apiFetch(`/api/admin/users/${currentUser.id}/reset-password`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify({ password: newPassword, forcePasswordChange: true })
       });
 
-      if (res.ok) {
-        setShowResetModal(false);
-        setNewPassword('');
-        alert('Password reset successfully');
-      } else {
-        alert('Error resetting password');
-      }
+      setShowResetModal(false);
+      setNewPassword('');
+      alert('Password reset successfully');
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error resetting password:', error);
@@ -175,16 +158,12 @@ export const UserManagementPage: React.FC = () => {
     if (!confirm(language === 'ar' ? `هل أنت متأكد من ${user.isActive ? 'إلغاء تنشيط' : 'تنشيط'} هذا المستخدم؟` : `Are you sure you want to ${user.isActive ? 'deactivate' : 'activate'} this user?`)) return;
     
     try {
-      const res = await fetch(`/api/admin/users/${user.id}`, {
+      await apiFetch(`/api/admin/users/${user.id}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`
-        },
         body: JSON.stringify({ isActive: !user.isActive })
       });
 
-      if (res.ok) fetchData();
+      fetchData();
     } catch (error) {
       setError(error?.message || 'Something went wrong');
       console.error('Error toggling status:', error);

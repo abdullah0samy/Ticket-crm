@@ -6,6 +6,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { invalidatePermissionCache } from '../../../core/permissionCache';
 
 @ApiTags('Admin - Users')
 @ApiBearerAuth()
@@ -26,7 +27,7 @@ export class AdminUsersController {
         where: { deletedAt: null },
         skip,
         take: limit,
-        include: { department: true, userRole: true, permissionsOverride: true },
+        include: { department: true, permissionsOverride: true },
         orderBy: { fullNameEn: 'asc' },
       }),
       this.prisma.user.count({ where: { deletedAt: null } }),
@@ -40,7 +41,7 @@ export class AdminUsersController {
 
   @Post()
   async create(@Body() body: any, @CurrentUser('id') userId: number) {
-    const { badgeNumber, username, password, fullNameAr, fullNameEn, email, role, roleId, departmentId, isActive, permissionsOverride } = body;
+    const { badgeNumber, username, password, fullNameAr, fullNameEn, email, role, departmentId, isActive, permissionsOverride } = body;
 
     if (!badgeNumber || !username || !password || !fullNameAr || !role) {
       throw new BadRequestException({ message: 'Missing required fields' });
@@ -70,7 +71,6 @@ export class AdminUsersController {
         fullNameEn,
         email,
         role,
-        roleId: roleId ? parseInt(roleId) : undefined,
         departmentId: departmentId ? parseInt(departmentId) : undefined,
         isActive: isActive ?? true,
         ...(permissionsOverride && Object.keys(permissionsOverride).length > 0
@@ -90,12 +90,19 @@ export class AdminUsersController {
     });
 
     const { passwordHash: _, ...safeUser } = user;
+
+    // Immediately evict this user from the permission cache so the new
+    // override is applied on their very next request, not after 30s TTL.
+    if (permissionsOverride && user.departmentId) {
+      invalidatePermissionCache(user.id, user.departmentId);
+    }
+
     return safeUser;
   }
 
   @Put(':id')
   async update(@Param('id') id: string, @CurrentUser('id') userId: number, @Body() body: any) {
-    const { badgeNumber, username, email, fullNameAr, fullNameEn, role, roleId, departmentId, isActive, forcePasswordChange, permissionsOverride } = body;
+    const { badgeNumber, username, email, fullNameAr, fullNameEn, role, departmentId, isActive, forcePasswordChange, permissionsOverride } = body;
 
     if ((badgeNumber && !/^\d+$/.test(badgeNumber)) || (username && !/^\d+$/.test(username))) {
       throw new BadRequestException({ message: 'Badge Number and Username must be numeric only' });
@@ -112,7 +119,6 @@ export class AdminUsersController {
         ...(fullNameAr !== undefined && { fullNameAr }),
         ...(fullNameEn !== undefined && { fullNameEn }),
         ...(role !== undefined && { role }),
-        ...(roleId !== undefined && { roleId: roleId ? parseInt(roleId) : null }),
         ...(departmentId !== undefined && { departmentId: departmentId ? parseInt(departmentId) : null }),
         ...(isActive !== undefined && { isActive }),
         ...(forcePasswordChange !== undefined && { forcePasswordChange }),
@@ -134,6 +140,16 @@ export class AdminUsersController {
     });
 
     const { passwordHash: _, ...safeUser } = user;
+
+    // Immediately evict the permission cache so any role, department, or
+    // permission-override change takes effect on the user's next request
+    // rather than waiting for the 30-second TTL. We clear the whole cache
+    // because the user's departmentId may itself have changed in this update,
+    // making a targeted userId:deptId key unreliable.
+    if (permissionsOverride !== undefined || departmentId !== undefined || role !== undefined) {
+      invalidatePermissionCache(); // no args → cache.clear()
+    }
+
     return safeUser;
   }
 

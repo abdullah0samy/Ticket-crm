@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
-import { PrismaService } from '../../src/prisma/prisma.service';
-import { PrismaModule } from '../../src/prisma/prisma.module';
-import { AuthModule } from '../../src/modules/auth/auth.module';
+import { PrismaService } from ['"]../../backend/src/prisma/prisma.service';
+import { PrismaModule } from ['"]../../backend/src/prisma/prisma.module';
+import { AuthModule } from ['"]../../backend/src/modules/auth/auth.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';

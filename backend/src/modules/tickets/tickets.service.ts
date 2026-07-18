@@ -3,7 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ALLOWED_TRANSITIONS, TICKET_PRIORITIES } from './workflow.constants';
 import { calculateSLADeadline } from './sla.utils';
 import { createTicketSchema, ticketSearchSchema } from '../../common/schemas/tickets.schema';
-import { getCachedPermissions, setCachedPermissions } from '../../../src/core/permissionCache';
+import { getCachedPermissions, setCachedPermissions } from '../../core/permissionCache';
 import { TicketGateway } from '../../gateways/ticket.gateway';
 import { normalizeArabic } from '../../core/arabic';
 
@@ -862,13 +862,14 @@ export class TicketsService {
       throw new ForbiddenException({ message: 'Closed or resolved tickets cannot be modified' });
     }
 
-    const currentRelated = ticket.relatedTickets ? JSON.parse(ticket.relatedTickets) : [];
-    if (!currentRelated.includes(targetTicketId.toString())) currentRelated.push(targetTicketId.toString());
-    await this.prisma.ticket.update({ where: { id: ticket.id }, data: { relatedTickets: JSON.stringify(currentRelated) } });
+    // relatedTickets is now a native JSON array (number IDs)
+    const currentRelated: number[] = Array.isArray(ticket.relatedTickets) ? ticket.relatedTickets as number[] : [];
+    if (!currentRelated.includes(target.id)) currentRelated.push(target.id);
+    await this.prisma.ticket.update({ where: { id: ticket.id }, data: { relatedTickets: currentRelated } });
 
-    const targetRelated = target.relatedTickets ? JSON.parse(target.relatedTickets) : [];
-    if (!targetRelated.includes(ticketId.toString())) targetRelated.push(ticketId.toString());
-    await this.prisma.ticket.update({ where: { id: target.id }, data: { relatedTickets: JSON.stringify(targetRelated) } });
+    const targetRelated: number[] = Array.isArray(target.relatedTickets) ? target.relatedTickets as number[] : [];
+    if (!targetRelated.includes(ticket.id)) targetRelated.push(ticket.id);
+    await this.prisma.ticket.update({ where: { id: target.id }, data: { relatedTickets: targetRelated } });
 
     await this.prisma.auditLog.create({
       data: { ticketId: ticket.id, userId, action: 'TICKET_LINKED', departmentId: ticket.departmentId,
@@ -890,13 +891,11 @@ export class TicketsService {
       throw new ForbiddenException({ message: 'Closed or resolved tickets cannot be modified' });
     }
 
-    const currentRelated = ticket.relatedTickets ? JSON.parse(ticket.relatedTickets) : [];
-    const updatedRelated = currentRelated.filter((tid: string) => tid !== targetTicketId.toString());
-    await this.prisma.ticket.update({ where: { id: ticket.id }, data: { relatedTickets: JSON.stringify(updatedRelated) } });
+    const currentRelated: number[] = Array.isArray(ticket.relatedTickets) ? ticket.relatedTickets as number[] : [];
+    await this.prisma.ticket.update({ where: { id: ticket.id }, data: { relatedTickets: currentRelated.filter((tid) => tid !== target.id) } });
 
-    const targetRelated = target.relatedTickets ? JSON.parse(target.relatedTickets) : [];
-    const updatedTargetRelated = targetRelated.filter((tid: string) => tid !== ticketId.toString());
-    await this.prisma.ticket.update({ where: { id: target.id }, data: { relatedTickets: JSON.stringify(updatedTargetRelated) } });
+    const targetRelated: number[] = Array.isArray(target.relatedTickets) ? target.relatedTickets as number[] : [];
+    await this.prisma.ticket.update({ where: { id: target.id }, data: { relatedTickets: targetRelated.filter((tid) => tid !== ticket.id) } });
 
     await this.prisma.auditLog.create({
       data: { ticketId: ticket.id, userId, action: 'TICKET_UNLINKED', departmentId: ticket.departmentId,

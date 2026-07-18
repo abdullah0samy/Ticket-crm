@@ -39,7 +39,7 @@ export class AdminDepartmentsController {
         nameEn: body.nameEn,
         descriptionAr: body.descriptionAr,
         descriptionEn: body.descriptionEn,
-        deptType: body.deptType || 'RECEIVER_ONLY',
+        deptType: (body.deptType || 'RECEIVER_ONLY') as any,
         isActive: body.isActive ?? true,
         slaHours: body.slaHours ? parseInt(body.slaHours as string) : 24,
         defaultPermissionsId: permissions.id,

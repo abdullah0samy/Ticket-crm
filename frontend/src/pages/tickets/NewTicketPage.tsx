@@ -3,6 +3,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useFormData, useAssets } from '../../core/hooks/useReferenceData.ts';
 import { Send, Building2, Layers, Users, Tag, AlertCircle, CheckCircle2, Phone, Hash, Paperclip, X, File as FileIcon, Mic, MicOff } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -20,13 +21,19 @@ interface Attachment {
 }
 
 export default function NewTicketPage() {
-  const [buildings, setBuildings] = useState<Building[]>([]);
+  const { accessToken, user } = useAuthStore();
+  const { language } = useSettingsStore();
+  const t = translations[language];
+
+  const { data: formDataRef, isLoading: isLoadingFormData, error: formDataError } = useFormData();
+  const { data: assetsData, isLoading: isLoadingAssets } = useAssets({ enabled: user?.role !== 'end_user' });
+
+  const buildings = formDataRef?.buildings || [];
+  const departments = formDataRef?.departments?.filter((d: any) => d.deptType === 'RECEIVER_ONLY' || d.deptType === 'BOTH') || [];
+  const ticketTypes = formDataRef?.ticketTypes || [];
+  const assets = assetsData || [];
+
   const [floors, setFloors] = useState<Floor[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
-  const [assets, setAssets] = useState<Asset[]>([]);
-  
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
@@ -55,9 +62,9 @@ export default function NewTicketPage() {
     creatorExtension: ''
   });
 
-  const { accessToken, user } = useAuthStore();
-  const { language } = useSettingsStore();
-  const t = translations[language];
+    creatorExtension: ''
+  });
+
   const isMounted = useRef(true);
   const navigateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -76,44 +83,16 @@ export default function NewTicketPage() {
     };
   }, []);
 
-  useEffect(() => {
-    fetchInitialData();
+    };
   }, []);
 
-  const fetchInitialData = async () => {
-    try {
-      const data = await apiFetch('/api/tickets/form-data');
-      if (!isMounted.current) return;
-      setBuildings(data.buildings);
-      setDepartments(data.departments.filter((d: any) => d.deptType === 'RECEIVER_ONLY' || d.deptType === 'BOTH'));
-      setTicketTypes(data.ticketTypes);
-      // Assets are only available to staff roles
-      if (user && user.role !== 'end_user') {
-        try {
-          const aData = await apiFetch('/api/assets');
-          if (isMounted.current) setAssets(aData.filter((a: any) => a.status === 'active'));
-        } catch { /* non-staff: skip assets silently */ }
-      }
-    } catch (err) {
-      if (!isMounted.current) return;
-      console.error('Error fetching initial data:', err);
-      setError('Failed to load initial data. Please refresh the page.');
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (formData.buildingId) {
-      apiFetch('/api/tickets/form-data')
-        .then(data => {
-          setFloors(data.floors.filter((f: any) => f.buildingId === parseInt(formData.buildingId)));
-        })
-        .catch(err => console.error('Error fetching floors:', err));
+    if (formData.buildingId && formDataRef?.floors) {
+      setFloors(formDataRef.floors.filter((f: any) => f.buildingId === parseInt(formData.buildingId)));
     } else {
       setFloors([]);
     }
-  }, [formData.buildingId]);
+  }, [formData.buildingId, formDataRef]);
 
   // Debounced KB suggestion search on subject/description change
   useEffect(() => {
@@ -262,7 +241,9 @@ export default function NewTicketPage() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-[var(--text-muted)]">{t.loading}</div>;
+  if (isLoadingFormData || (user?.role !== 'end_user' && isLoadingAssets)) {
+    return <div className="p-8 text-center text-[var(--text-muted)]">{t.loading}</div>;
+  }
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">

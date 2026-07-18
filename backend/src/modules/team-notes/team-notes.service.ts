@@ -1,4 +1,4 @@
-import { Injectable, Inject, BadRequestException } from '@nestjs/common';
+import { Injectable, Inject, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -50,6 +50,10 @@ export class TeamNotesService {
       throw new BadRequestException('User not assigned to a department');
     }
 
+    if (user?.role === 'end_user') {
+      throw new ForbiddenException('End users cannot create team notes');
+    }
+
     return this.prisma.teamNote.create({
       data: {
         body: body.body,
@@ -71,6 +75,13 @@ export class TeamNotesService {
   }
 
   async addComment(userId: number, noteId: number, body: { body?: string }) {
+    const { user, note } = await this.getUserAndNote(userId, noteId);
+    if (user.role === 'end_user') {
+      throw new ForbiddenException('End users cannot comment on team notes');
+    }
+    if (user.role !== 'super_admin' && note.departmentId !== user.departmentId) {
+      throw new ForbiddenException('Cannot comment on another department note');
+    }
     return this.prisma.teamNoteComment.create({
       data: { body: body.body, authorId: userId, noteId },
       include: {
@@ -80,6 +91,13 @@ export class TeamNotesService {
   }
 
   async toggleLike(userId: number, noteId: number) {
+    const { user, note } = await this.getUserAndNote(userId, noteId);
+    if (user.role === 'end_user') {
+      throw new ForbiddenException('End users cannot like team notes');
+    }
+    if (user.role !== 'super_admin' && note.departmentId !== user.departmentId) {
+      throw new ForbiddenException('Cannot like another department note');
+    }
     const existingLike = await this.prisma.teamNoteLike.findUnique({
       where: { noteId_userId: { noteId, userId } },
     });
@@ -91,6 +109,23 @@ export class TeamNotesService {
 
     await this.prisma.teamNoteLike.create({ data: { noteId, userId } });
     return { liked: true };
+  }
+
+  private async getUserAndNote(userId: number, noteId: number) {
+    const [user, note] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { departmentId: true, role: true },
+      }),
+      this.prisma.teamNote.findUnique({
+        where: { id: noteId },
+        select: { id: true, deletedAt: true, departmentId: true, authorId: true },
+      }),
+    ]);
+    if (!note || note.deletedAt) {
+      throw new BadRequestException('Team note not found');
+    }
+    return { user, note };
   }
 
   async remove(userId: number, userRole: string, noteId: number) {

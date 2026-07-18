@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { screen, waitFor } from '@testing-library/dom';
 import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
-import { NotificationProvider } from '../../src/core/NotificationProvider.tsx';
+import { NotificationProvider } from '../../frontend/src/core/NotificationProvider.tsx';
 
 vi.mock('motion/react', () => ({
   motion: new Proxy({}, { get: () => 'div' }),
@@ -19,7 +19,7 @@ vi.mock('recharts', () => ({
   AreaChart: 'div', Area: 'div',
 }));
 
-vi.mock('../../src/store/authStore.ts', () => ({
+vi.mock('../../frontend/src/store/authStore.ts', () => ({
   useAuthStore: Object.assign(
     () => ({
       user: { id: 1, fullNameAr: 'مدير', fullNameEn: 'Admin', role: 'super_admin', departmentId: null },
@@ -31,7 +31,7 @@ vi.mock('../../src/store/authStore.ts', () => ({
   ),
 }));
 
-vi.mock('../../src/store/settingsStore.ts', () => ({
+vi.mock('../../frontend/src/store/settingsStore.ts', () => ({
   useSettingsStore: () => ({
     language: 'en',
     theme: 'light',
@@ -99,7 +99,7 @@ describe('InboxPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: InboxPage } = await import('../../src/pages/tickets/InboxPage.tsx');
+    const { default: InboxPage } = await import('../../frontend/src/pages/tickets/InboxPage.tsx');
     renderPage(InboxPage);
 
     await waitFor(() => {
@@ -111,7 +111,7 @@ describe('InboxPage', () => {
     const fetchMock = vi.mocked(global.fetch);
     fetchMock.mockRejectedValue(new Error('Network error'));
 
-    const { default: InboxPage } = await import('../../src/pages/tickets/InboxPage.tsx');
+    const { default: InboxPage } = await import('../../frontend/src/pages/tickets/InboxPage.tsx');
     renderPage(InboxPage);
 
     await waitFor(() => {
@@ -133,7 +133,7 @@ describe('MyTicketsPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: MyTicketsPage } = await import('../../src/pages/tickets/MyTicketsPage.tsx');
+    const { default: MyTicketsPage } = await import('../../frontend/src/pages/tickets/MyTicketsPage.tsx');
     renderPage(MyTicketsPage);
 
     await waitFor(() => {
@@ -168,7 +168,7 @@ describe('DashboardPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: DashboardPage } = await import('../../src/pages/DashboardPage.tsx');
+    const { default: DashboardPage } = await import('../../frontend/src/pages/DashboardPage.tsx');
     renderPage(DashboardPage);
 
     await waitFor(() => {
@@ -195,7 +195,7 @@ describe('KnowledgeBasePage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: KnowledgeBasePage } = await import('../../src/pages/KnowledgeBasePage.tsx');
+    const { default: KnowledgeBasePage } = await import('../../frontend/src/pages/KnowledgeBasePage.tsx');
     renderPage(KnowledgeBasePage);
 
     await waitFor(() => {
@@ -220,7 +220,7 @@ describe('AuditLogPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: AuditLogPage } = await import('../../src/pages/AuditLogPage.tsx');
+    const { default: AuditLogPage } = await import('../../frontend/src/pages/AuditLogPage.tsx');
     renderPage(AuditLogPage);
 
     await waitFor(() => {
@@ -242,7 +242,7 @@ describe('AnalyticsPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: AnalyticsPage } = await import('../../src/pages/AnalyticsPage.tsx');
+    const { default: AnalyticsPage } = await import('../../frontend/src/pages/AnalyticsPage.tsx');
     renderPage(AnalyticsPage);
 
     await waitFor(() => {
@@ -264,7 +264,7 @@ describe('UserManagementPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: UserManagementPage } = await import('../../src/pages/admin/UserManagementPage.tsx');
+    const { default: UserManagementPage } = await import('../../frontend/src/pages/admin/UserManagementPage.tsx');
     renderPage(UserManagementPage);
 
     await waitFor(() => {
@@ -292,7 +292,7 @@ describe('TicketDetailsPage', () => {
       return Promise.resolve(mockResponse({}));
     });
 
-    const { default: TicketDetailsPage } = await import('../../src/pages/tickets/TicketDetailsPage.tsx');
+    const { default: TicketDetailsPage } = await import('../../frontend/src/pages/tickets/TicketDetailsPage.tsx');
     renderWithProvider(TicketDetailsPage);
 
     await waitFor(() => {

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { Test } from '@nestjs/testing';
-import { GatewaysModule } from '../../src/gateways/gateways.module';
-import { TicketGateway } from '../../src/gateways/ticket.gateway';
-import { verifyAccessToken } from '../../src/modules/auth/auth.utils';
+import { GatewaysModule } from ['"]../../backend/src/gateways/gateways.module';
+import { TicketGateway } from ['"]../../backend/src/gateways/ticket.gateway';
+import { verifyAccessToken } from ['"]../../backend/src/modules/auth/auth.utils';
 import type { INestApplication } from '@nestjs/common';
 import type { Socket } from 'socket.io';
 
-vi.mock('../../src/modules/auth/auth.utils', () => ({
+vi.mock('../../backend/src/modules/auth/auth.utils', () => ({
   verifyAccessToken: vi.fn(),
 }));
 
