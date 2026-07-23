@@ -49,13 +49,11 @@ export class AnalyticsService {
       this.prisma.ticket.count({ where: { ...baseWhereArchived, status: { in: ['resolved', 'closed'] }, requiresExternalResource: true } }),
     ]);
 
-    const [statusDistribution, priorityDistribution, departmentPerformanceArr, recentActivity, agentPerformanceArr, exportHistory, assets, resolvedTicketsForAvg] = await Promise.all([
+    const [statusDistribution, priorityDistribution, deptCounts, recentActivity, agentPerformanceArr, exportHistory, assets, resolvedTicketsForAvg] = await Promise.all([
       this.prisma.ticket.groupBy({ by: ['status'], where: baseWhereArchived, _count: { _all: true } }),
       this.prisma.ticket.groupBy({ by: ['priority'], where: baseWhereArchived, _count: { _all: true } }),
-      userRole === 'super_admin' || userRole === 'supervisor'
-        ? (userRole === 'supervisor' && userDeptId
-            ? this.prisma.department.findMany({ where: { id: userDeptId, deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } })
-            : this.prisma.department.findMany({ where: { deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } }))
+      (userRole === 'super_admin' || userRole === 'supervisor')
+        ? this.prisma.ticket.groupBy({ by: ['departmentId'], where: baseWhereArchived, _count: { _all: true } })
         : Promise.resolve([]),
       userRole === 'super_admin'
         ? this.prisma.auditLog.findMany({ take: 10, orderBy: { createdAt: 'desc' }, include: { user: { select: { fullNameAr: true, fullNameEn: true, avatarUrl: true } } } })
@@ -74,7 +72,7 @@ export class AnalyticsService {
         ? this.prisma.asset.findMany()
         : (userDeptId
             ? this.prisma.asset.findMany({ where: { departmentId: userDeptId } })
-            : Promise.resolve([])),
+            : Promise.resolve<any[]>([])),
       this.prisma.ticket.findMany({ where: { ...baseWhereArchived, completedAt: { not: null }, status: { in: ['resolved', 'closed'] } }, select: { createdAt: true, completedAt: true, slaDeadline: true } }),
     ]);
 
@@ -102,11 +100,29 @@ export class AnalyticsService {
 
     const assetSummary = { total: assets.length, active: assets.filter(a => a.status === 'active').length, maintenance: assets.filter(a => a.status === 'maintenance').length, retired: assets.filter(a => a.status === 'retired').length };
 
+    let departmentPerformance: any[] = [];
+    if (deptCounts.length > 0) {
+      const deptIds = deptCounts.map(d => d.departmentId).filter(id => id !== null) as number[];
+      const depts = await this.prisma.department.findMany({
+        where: { id: { in: deptIds }, deletedAt: null },
+        select: { id: true, nameAr: true, nameEn: true }
+      });
+      const deptMap = new Map(depts.map(d => [d.id, d]));
+      departmentPerformance = deptCounts.map(d => {
+        const dept = d.departmentId ? deptMap.get(d.departmentId) : null;
+        return {
+          nameAr: dept?.nameAr || 'Unknown',
+          nameEn: dept?.nameEn || 'Unknown',
+          count: (d as any)._count?._all || 0
+        };
+      }).filter(d => d.nameEn !== 'Unknown');
+    }
+
     return {
       stats: { total, pending, resolved, open, overdue: slaBreachCount, slaBreaches, avgResolutionTimeHours, resolvedInternal, resolvedExternal },
       statusDistribution: statusDistribution.map((s: any) => ({ status: s.status, count: s._count._all })),
       priorityDistribution: priorityDistribution.map((p: any) => ({ priority: p.priority, count: p._count._all })),
-      departmentPerformance: departmentPerformanceArr.map((d: any) => ({ nameAr: d.nameAr, nameEn: d.nameEn, count: d._count.ticketsIn })),
+      departmentPerformance,
       recentActivity: recentActivity.map((a: any) => ({ ...a, id: a.id.toString() })),
       agentPerformance,
       exportHistory,
@@ -148,8 +164,24 @@ export class AnalyticsService {
   }
 
   async getDepartmentPerformance() {
-    const depts = await this.prisma.department.findMany({ where: { deletedAt: null }, include: { _count: { select: { ticketsIn: true } } } });
-    return depts.map((d: any) => ({ nameAr: d.nameAr, nameEn: d.nameEn, count: d._count.ticketsIn }));
+    const deptCounts = await this.prisma.ticket.groupBy({
+      by: ['departmentId'],
+      where: { isArchived: false },
+      _count: { _all: true }
+    });
+
+    const deptIds = deptCounts.map(d => d.departmentId).filter(Boolean) as number[];
+    const depts = await this.prisma.department.findMany({
+      where: { id: { in: deptIds }, deletedAt: null },
+      select: { id: true, nameAr: true, nameEn: true }
+    });
+
+    const deptMap = new Map(depts.map(d => [d.id, d]));
+    return deptCounts.map(d => {
+      const dept = d.departmentId ? deptMap.get(d.departmentId) : null;
+      if (!dept) return null;
+      return { nameAr: dept.nameAr, nameEn: dept.nameEn, count: (d as any)._count?._all || 0 };
+    }).filter(Boolean);
   }
 
   async getRecentActivity() {

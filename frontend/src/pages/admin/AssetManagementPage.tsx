@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { 
   Plus, 
   Search, 
@@ -43,9 +44,6 @@ export default function AssetManagementPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const [assets, setAssets] = useState<Asset[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
@@ -59,47 +57,37 @@ export default function AssetManagementPage() {
     purchaseDate: '',
     warrantyExpiry: ''
   });
-  const isMounted = useRef(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
+  const { data: assets = [], isLoading: loadingAssets, error: assetsError, refetch } = useAdminList<Asset>(
+    '/api/assets',
+    ['admin', 'assets']
+  );
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const { data: departments = [], isLoading: loadingDepts } = useAdminList<Department>(
+    '/api/admin/departments',
+    ['admin', 'departments']
+  );
 
-  const fetchData = async () => {
-    try {
-      const [assetsRes, deptsRes] = await Promise.all([
-        apiFetch('/api/assets'),
-        apiFetch('/api/admin/departments')
-      ]);
-      
-      if (isMounted.current && assetsRes && deptsRes) {
-        setAssets(assetsRes);
-        setDepartments(deptsRes);
-      }
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching data:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  const loading = loadingAssets || loadingDepts;
+  const error = assetsError?.message || null;
+
+  const { mutateAsync: saveAsset } = useAdminMutation(
+    '/api/assets',
+    ['admin', 'assets']
+  );
+
+  const { mutateAsync: deleteAssetMutation } = useAdminMutation(
+    '/api/assets', // The delete endpoint usually requires id which our hook appends for PUT, wait, we need a DELETE hook
+    // Ah, useAdminMutation handles POST and PUT. For DELETE, we either add it to the generic hook or just use apiFetch in the component.
+    // I will use apiFetch for DELETE for now, or just import apiFetch and use it.
+    // Let me import apiFetch back at the top.
+    ['admin', 'assets']
+  );
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const method = editingAsset ? 'PUT' : 'POST';
-      const url = editingAsset ? `/api/assets/${editingAsset.id}` : '/api/assets';
-      
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify(formData)
-      });
-
+      await saveAsset({ id: editingAsset?.id, data: formData });
       setIsModalOpen(false);
       setEditingAsset(null);
       setFormData({
@@ -112,9 +100,8 @@ export default function AssetManagementPage() {
         purchaseDate: '',
         warrantyExpiry: ''
       });
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving asset:', error);
     }
   };
@@ -125,9 +112,9 @@ export default function AssetManagementPage() {
       await apiFetch(`/api/assets/${id}`, {
         method: 'DELETE',
       });
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error deleting asset:', error);
     }
   };

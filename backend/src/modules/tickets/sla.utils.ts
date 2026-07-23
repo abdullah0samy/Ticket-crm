@@ -1,4 +1,4 @@
-import { PRIORITY_SLA_MODIFIERS, type TicketPriority } from './workflow.constants.ts';
+import { PRIORITY_SLA_MODIFIERS, type TicketPriority } from './workflow.constants';
 
 /**
  * Calculates the SLA deadline for a ticket.

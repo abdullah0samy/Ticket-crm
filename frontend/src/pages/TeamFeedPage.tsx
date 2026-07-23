@@ -22,6 +22,7 @@ import {
   User
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface Author {
   id: number;
@@ -67,9 +68,13 @@ export default function TeamFeedPage() {
   const { language } = useSettingsStore();
   const t = translations[language];
   const { addNotification } = useNotifications();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
-  const [notes, setNotes] = useState<TeamNote[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const { data: notes = [], isLoading: loading, error: queryError, refetch } = useQuery<TeamNote[]>({
+    queryKey: ['team-notes'],
+    queryFn: () => apiFetch('/api/team-notes')
+  });
   const [newNoteBody, setNewNoteBody] = useState('');
   const [attachments, setAttachments] = useState<any[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -83,12 +88,8 @@ export default function TeamFeedPage() {
   const timerRef = useRef<any>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchNotes(controller.signal);
-    
     // Cleanup interval and stream on unmount
     return () => {
-      controller.abort();
       if (timerRef.current) clearInterval(timerRef.current);
       if (mediaRecorderRef.current) {
         if (mediaRecorderRef.current.state !== 'inactive') {
@@ -100,19 +101,6 @@ export default function TeamFeedPage() {
       }
     };
   }, []);
-
-  const fetchNotes = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch('/api/team-notes', { signal });
-      if (!signal?.aborted) setNotes(data);
-    } catch (err: any) {
-      if (err.name === 'AbortError') return;
-      setError(err?.message || 'Something went wrong');
-      console.error('Error fetching notes:', err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -216,54 +204,49 @@ export default function TeamFeedPage() {
     }
   };
 
+  const { mutateAsync: createNote } = useMutation({
+    mutationFn: (body: any) => apiFetch('/api/team-notes', { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['team-notes'] })
+  });
+
+  const { mutateAsync: likeNote } = useMutation({
+    mutationFn: (noteId: number) => apiFetch(`/api/team-notes/${noteId}/like`, { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['team-notes'] })
+  });
+
+  const { mutateAsync: addComment } = useMutation({
+    mutationFn: ({ noteId, body }: { noteId: number, body: string }) => 
+      apiFetch(`/api/team-notes/${noteId}/comments`, { method: 'POST', body: JSON.stringify({ body }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['team-notes'] })
+  });
+
   const handleCreateNote = async () => {
     if (!newNoteBody.trim() && attachments.length === 0) return;
-
     try {
-      await apiFetch('/api/team-notes', {
-        method: 'POST',
-        body: JSON.stringify({
-          body: newNoteBody,
-          attachments
-        })
-      });
-
+      await createNote({ body: newNoteBody, attachments });
       setNewNoteBody('');
       setAttachments([]);
-      fetchNotes();
-    } catch (err) {
-      setError(err?.message || 'Something went wrong');
-      console.error('Error creating note:', err);
+    } catch (err: any) {
+      alert(err?.message || 'Something went wrong');
     }
   };
 
   const handleLike = async (noteId: number) => {
     try {
-      await apiFetch(`/api/team-notes/${noteId}/like`, {
-        method: 'POST'
-      });
-      fetchNotes();
-    } catch (err) {
-      setError(err?.message || 'Something went wrong');
-      console.error('Error liking note:', err);
+      await likeNote(noteId);
+    } catch (err: any) {
+      alert(err?.message || 'Something went wrong');
     }
   };
 
   const handleAddComment = async (noteId: number) => {
     if (!newComment.trim()) return;
-
     try {
-      await apiFetch(`/api/team-notes/${noteId}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({ body: newComment })
-      });
-
+      await addComment({ noteId, body: newComment });
       setNewComment('');
       setCommentingOn(null);
-      fetchNotes();
-    } catch (err) {
-      setError(err?.message || 'Something went wrong');
-      console.error('Error adding comment:', err);
+    } catch (err: any) {
+      alert(err?.message || 'Something went wrong');
     }
   };
 
@@ -299,7 +282,7 @@ export default function TeamFeedPage() {
 
   return (
     <>
-    <ErrorBanner error={error} onRetry={() => { setError(null); fetchNotes(); }} onDismiss={() => setError(null)} />
+    <ErrorBanner error={error || queryError?.message} onRetry={() => refetch()} onDismiss={() => setError(null)} />
     <div className="max-w-2xl mx-auto space-y-6 pb-20">
       <div className="flex items-center justify-between mb-8">
         <div>

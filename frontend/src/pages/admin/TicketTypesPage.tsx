@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { Tag, Plus, Edit2, Trash2, X, Palette } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -25,9 +26,6 @@ interface TicketType {
 }
 
 export default function TicketTypesPage() {
-  const [types, setTypes] = useState<TicketType[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingType, setEditingType] = useState<TicketType | null>(null);
   const [formData, setFormData] = useState({ 
@@ -42,58 +40,41 @@ export default function TicketTypesPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const isMounted = useRef(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
+  const { data: types = [], isLoading: loadingTypes, error: typesError, refetch } = useAdminList<TicketType>(
+    '/api/admin/ticket-types',
+    ['admin', 'ticket-types']
+  );
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const { data: departments = [], isLoading: loadingDepts } = useAdminList<Department>(
+    '/api/admin/departments',
+    ['admin', 'departments']
+  );
 
-  const fetchData = async () => {
-    try {
-      const [typesRes, deptsRes] = await Promise.all([
-        apiFetch('/api/admin/ticket-types'),
-        apiFetch('/api/admin/departments')
-      ]);
-      const typesData = await typesRes.json();
-      const deptsData = await deptsRes.json();
-      if (isMounted.current) setTypes(typesData);
-      if (isMounted.current) setDepartments(deptsData);
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching data:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  const loading = loadingTypes || loadingDepts;
+  const error = typesError?.message || null;
+
+  const { mutateAsync: saveTicketType } = useAdminMutation(
+    '/api/admin/ticket-types',
+    ['admin', 'ticket-types']
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = editingType ? `/api/admin/ticket-types/${editingType.id}` : '/api/admin/ticket-types';
-    const method = editingType ? 'PUT' : 'POST';
-
     try {
-      const res = await apiFetch(url, {
-        method,
-        body: JSON.stringify({
+      await saveTicketType({
+        id: editingType?.id,
+        data: {
           ...formData,
           departmentId: formData.departmentId ? parseInt(formData.departmentId) : null,
           displayOrder: parseInt(formData.displayOrder.toString())
-        })
+        }
       });
-
-      if (res.ok) {
-        fetchData();
-        setIsModalOpen(false);
-        setEditingType(null);
-        setFormData({ nameAr: '', nameEn: '', departmentId: '', color: '#6B7280', displayOrder: 0, isActive: true });
-      }
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      setIsModalOpen(false);
+      setEditingType(null);
+      setFormData({ nameAr: '', nameEn: '', departmentId: '', color: '#6B7280', displayOrder: 0, isActive: true });
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving ticket type:', error);
     }
   };
@@ -104,9 +85,9 @@ export default function TicketTypesPage() {
       await apiFetch(`/api/admin/ticket-types/${id}`, {
         method: 'DELETE',
       });
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error deleting ticket type:', error);
     }
   };

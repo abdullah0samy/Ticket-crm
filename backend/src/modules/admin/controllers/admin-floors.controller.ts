@@ -8,12 +8,12 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 @ApiTags('Admin - Floors')
 @ApiBearerAuth()
 @Controller('api/admin/floors')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('super_admin')
 export class AdminFloorsController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @Get()
-  @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor', 'agent')
   async findAll() {
     return this.prisma.floor.findMany({
@@ -23,7 +23,6 @@ export class AdminFloorsController {
   }
 
   @Post()
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async create(@Body() body: { nameAr: string; nameEn: string; buildingId: number | string; isActive?: boolean }) {
     if (!body.nameAr || !body.nameEn || !body.buildingId) {
@@ -40,7 +39,6 @@ export class AdminFloorsController {
   }
 
   @Put(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async update(@Param('id') id: string, @Body() body: { nameAr?: string; nameEn?: string; buildingId?: number | string; isActive?: boolean }) {
     return this.prisma.floor.update({
@@ -55,7 +53,6 @@ export class AdminFloorsController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async remove(@Param('id') id: string) {
     await this.prisma.floor.delete({ where: { id: parseInt(id) } });

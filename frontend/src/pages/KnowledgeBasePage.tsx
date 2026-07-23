@@ -26,6 +26,7 @@ import {
   PlusCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface Article {
   id: number;
@@ -63,15 +64,36 @@ export default function KnowledgeBasePage() {
     
     return user.department?.defaultPermissions?.canManageKnowledgeBase || false;
   }, [user]);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [categorySearchTerm, setCategorySearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [articles, setArticles] = useState<Article[]>([]);
+  
+  const { data: categories = [], isLoading: loadingCats, error: catsError, refetch: refetchCategories } = useQuery<Category[]>({
+    queryKey: ['kb', 'categories'],
+    queryFn: () => apiFetch('/api/knowledge/categories')
+  });
+
+  const { data: articlesData, isLoading: loadingArts, error: artsError, refetch: refetchArticles } = useQuery({
+    queryKey: ['kb', 'articles', page, searchTerm, selectedCategory],
+    queryFn: async () => {
+      const query = new URLSearchParams({
+        page: page.toString(),
+        limit: '12',
+        search: searchTerm,
+        ...(selectedCategory ? { categoryId: selectedCategory.toString() } : {})
+      }).toString();
+      return apiFetch(`/api/knowledge/articles?${query}`);
+    }
+  });
+
+  const articles = articlesData?.data || [];
+  const totalPages = articlesData?.pagination?.pages || 1;
+  const loading = loadingCats || loadingArts;
+  const error = (catsError?.message || artsError?.message) as string | null;
+
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
   const [showArticleForm, setShowArticleForm] = useState(false);
   const [showCategoryForm, setShowCategoryForm] = useState(false);
@@ -95,71 +117,6 @@ export default function KnowledgeBasePage() {
     );
   }, [categories, categorySearchTerm]);
 
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-    const fetch = async () => {
-      try {
-        await fetchCategories(controller.signal);
-      } catch (error: any) {
-        if (isMounted) { setError(error?.message || 'Something went wrong'); console.error('Error fetching categories:', error); }
-      }
-    };
-    fetch();
-    return () => {
-      controller.abort();
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      if (isMounted) {
-        fetchArticles(controller.signal);
-      }
-    }, 400);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      isMounted = false;
-    };
-  }, [searchTerm, selectedCategory, page]);
-
-  const fetchCategories = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch('/api/knowledge/categories', { signal });
-      setCategories(data);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching categories:', error);
-    }
-  };
-
-  const fetchArticles = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const query = new URLSearchParams({
-        page: page.toString(),
-        limit: '12',
-        search: searchTerm,
-        ...(selectedCategory ? { categoryId: selectedCategory.toString() } : {})
-      }).toString();
-      
-      const data = await apiFetch(`/api/knowledge/articles?${query}`, { signal });
-      setArticles(data.data);
-      setTotalPages(data.pagination.pages);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching articles:', error);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
-
   const handleViewArticle = async (article: Article) => {
     setSelectedArticle(article);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -173,20 +130,32 @@ export default function KnowledgeBasePage() {
     }
   };
 
+  const { mutateAsync: saveArticle } = useMutation({
+    mutationFn: ({ id, data }: { id?: number | null; data: any }) => {
+      const url = id ? `/api/knowledge/articles/${id}` : '/api/knowledge/articles';
+      const method = id ? 'PUT' : 'POST';
+      return apiFetch(url, { method, body: JSON.stringify(data) });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['kb'] });
+    }
+  });
+
+  const { mutateAsync: deleteArticle } = useMutation({
+    mutationFn: (id: number) => apiFetch(`/api/knowledge/articles/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['kb'] });
+    }
+  });
+
   const handleCreateArticle = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await apiFetch('/api/knowledge/articles', {
-        method: 'POST',
-        body: JSON.stringify(articleForm)
-      });
+      await saveArticle({ data: articleForm });
       setShowArticleForm(false);
       setArticleForm({ titleAr: '', titleEn: '', contentAr: '', contentEn: '', categoryId: '' });
-      fetchArticles();
-      fetchCategories(); 
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      console.error('Error creating article:', error);
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
     }
   };
 
@@ -194,62 +163,58 @@ export default function KnowledgeBasePage() {
     e.preventDefault();
     if (!editingArticle) return;
     try {
-      await apiFetch(`/api/knowledge/articles/${editingArticle.id}`, {
-        method: 'PUT',
-        body: JSON.stringify(articleForm)
-      });
+      await saveArticle({ id: editingArticle.id, data: articleForm });
       setEditingArticle(null);
       setShowArticleForm(false);
-      fetchArticles();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      console.error('Error updating article:', error);
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
     }
   };
 
   const handleDeleteArticle = async (id: number) => {
     if (!window.confirm(language === 'ar' ? 'هل أنت متأكد من حذف هذه المقالة؟' : 'Are you sure you want to delete this article?')) return;
     try {
-      await apiFetch(`/api/knowledge/articles/${id}`, {
-        method: 'DELETE'
-      });
-      fetchArticles();
-      fetchCategories();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      console.error('Error deleting article:', error);
+      await deleteArticle(id);
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
     }
   };
+
+  const { mutateAsync: saveCategory } = useMutation({
+    mutationFn: ({ id, data }: { id?: number | null; data: any }) => {
+      const url = id ? `/api/knowledge/categories/${id}` : '/api/knowledge/categories';
+      const method = id ? 'PUT' : 'POST';
+      return apiFetch(url, { method, body: JSON.stringify(data) });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['kb', 'categories'] });
+    }
+  });
+
+  const { mutateAsync: deleteCat } = useMutation({
+    mutationFn: (id: number) => apiFetch(`/api/knowledge/categories/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['kb', 'categories'] });
+    }
+  });
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const url = editingCategory ? `/api/knowledge/categories/${editingCategory.id}` : '/api/knowledge/categories';
-      const method = editingCategory ? 'PUT' : 'POST';
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify(categoryForm)
-      });
+      await saveCategory({ id: editingCategory?.id, data: categoryForm });
       setShowCategoryForm(false);
       setEditingCategory(null);
       setCategoryForm({ nameAr: '', nameEn: '' });
-      fetchCategories();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      console.error('Error saving category:', error);
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
     }
   };
 
   const handleDeleteCategory = async (id: number) => {
     if (!window.confirm(language === 'ar' ? 'حذف هذه الفئة؟ يعمل هذا فقط إذا لم تحتوي على مقالات.' : 'Delete this category? This only works if it has no articles.')) return;
     try {
-      await apiFetch(`/api/knowledge/categories/${id}`, {
-        method: 'DELETE'
-      });
-      fetchCategories();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      console.error('Error deleting category:', error);
+      await deleteCat(id);
+    } catch (error: any) {
       alert('Failed to delete. Ensure category is empty.');
     }
   };
@@ -297,7 +262,7 @@ export default function KnowledgeBasePage() {
 
   return (
     <>
-    <ErrorBanner error={error} onRetry={() => { setError(null); fetchCategories(); fetchArticles(); }} onDismiss={() => setError(null)} />
+    <ErrorBanner error={error} onRetry={() => { refetchCategories(); refetchArticles(); }} onDismiss={() => {}} />
     <div className="max-w-7xl mx-auto pb-20">
       <AnimatePresence mode="wait">
         {selectedArticle ? (

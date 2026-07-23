@@ -9,12 +9,12 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 @ApiTags('Admin - Departments')
 @ApiBearerAuth()
 @Controller('api/admin/departments')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('super_admin')
 export class AdminDepartmentsController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @Get()
-  @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor', 'agent')
   async findAll() {
     return this.prisma.department.findMany({
@@ -24,7 +24,6 @@ export class AdminDepartmentsController {
   }
 
   @Post()
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async create(@Body() body: { nameAr: string; nameEn: string; descriptionAr?: string; descriptionEn?: string; deptType?: string; isActive?: boolean; slaHours?: number | string }, @CurrentUser('id') userId: number) {
     if (!body.nameAr || !body.nameEn) {
@@ -60,7 +59,6 @@ export class AdminDepartmentsController {
   }
 
   @Put(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async update(@Param('id') id: string, @CurrentUser('id') userId: number, @Body() body: any) {
     const oldDept = await this.prisma.department.findUnique({ where: { id: parseInt(id) } });
@@ -93,7 +91,6 @@ export class AdminDepartmentsController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async remove(@Param('id') id: string, @CurrentUser('id') userId: number) {
     const department = await this.prisma.department.update({

@@ -47,8 +47,8 @@ export class AnalyticsController {
   @Get('department-performance')
   @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor')
-  async getDepartmentPerformance(@Req() req: any) {
-    return this.analyticsService.getDepartmentPerformance(req.user.role, req.user.departmentId ?? null);
+  async getDepartmentPerformance() {
+    return this.analyticsService.getDepartmentPerformance();
   }
 
   @Get('recent-activity')

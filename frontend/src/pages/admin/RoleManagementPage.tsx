@@ -15,6 +15,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface Permission {
@@ -35,9 +36,24 @@ export const RoleManagementPage: React.FC = () => {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [permissions, setPermissions] = useState<Permission[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const { data: roles = [], isLoading: loadingRoles, error: rolesError, refetch } = useAdminList<Role>(
+    '/api/admin/roles',
+    ['admin', 'roles']
+  );
+
+  const { data: permissions = [], isLoading: loadingPerms } = useAdminList<Permission>(
+    '/api/admin/permissions',
+    ['admin', 'permissions']
+  );
+
+  const loading = loadingRoles || loadingPerms;
+  const error = rolesError?.message || null;
+
+  const { mutateAsync: saveRole } = useAdminMutation(
+    '/api/admin/roles',
+    ['admin', 'roles']
+  );
   const [showModal, setShowModal] = useState(false);
   const [currentRole, setCurrentRole] = useState<Partial<Role> | null>(null);
   const [selectedPermissionIds, setSelectedPermissionIds] = useState<number[]>([]);
@@ -45,51 +61,22 @@ export const RoleManagementPage: React.FC = () => {
   const isMounted = useRef(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const [rolesRes, permsRes] = await Promise.all([
-        apiFetch('/api/admin/roles'),
-        apiFetch('/api/admin/permissions')
-      ]);
-
-      if (isMounted.current && rolesRes) setRoles(rolesRes);
-      if (isMounted.current && permsRes) setPermissions(permsRes);
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching data:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  // React Query hooks above handle fetching data automatically
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const method = currentRole?.id ? 'PUT' : 'POST';
-      const url = currentRole?.id ? `/api/admin/roles/${currentRole.id}` : '/api/admin/roles';
-      
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify({
+      await saveRole({
+        id: currentRole?.id,
+        data: {
           ...currentRole,
           permissionIds: selectedPermissionIds
-        })
+        }
       });
-
       setShowModal(false);
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving role:', error);
     } finally {
       setIsSubmitting(false);
@@ -108,9 +95,9 @@ export const RoleManagementPage: React.FC = () => {
       await apiFetch(`/api/admin/roles/${id}`, {
         method: 'DELETE',
       });
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error deleting role:', error);
     }
   };

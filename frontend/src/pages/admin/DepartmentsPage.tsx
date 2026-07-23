@@ -3,7 +3,7 @@ import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
-import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { Users, Plus, Edit2, Trash2, X, Shield } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -19,8 +19,6 @@ interface Department {
 }
 
 export default function DepartmentsPage() {
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDept, setEditingDept] = useState<Department | null>(null);
   const [formData, setFormData] = useState({ 
@@ -35,52 +33,34 @@ export default function DepartmentsPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const isMounted = useRef(true);
-  const [error, setError] = useState<string | null>(null);
+  
+  const { data: departments = [], isLoading: loading, error: queryError, refetch } = useAdminList<Department>(
+    '/api/admin/departments',
+    ['admin', 'departments']
+  );
+  const error = queryError?.message || null;
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    fetchDepartments();
-  }, []);
-
-  const fetchDepartments = async () => {
-    try {
-      const data = await apiFetch('/api/admin/departments');
-      if (isMounted.current) setDepartments(data);
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching departments:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  const { mutateAsync: saveDepartment } = useAdminMutation(
+    '/api/admin/departments',
+    ['admin', 'departments']
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = editingDept ? `/api/admin/departments/${editingDept.id}` : '/api/admin/departments';
-    const method = editingDept ? 'PUT' : 'POST';
-
     try {
-await apiFetch(url, {
-      method,
-      body: JSON.stringify(formData)
-    });
-    fetchDepartments();
-    setIsModalOpen(false);
-    setEditingDept(null);
-    setFormData({ 
-      nameAr: '', 
-      nameEn: '', 
-      descriptionAr: '', 
-      descriptionEn: '', 
-      deptType: 'RECEIVER_ONLY', 
-      isActive: true 
-    });
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      await saveDepartment({ id: editingDept?.id, data: formData });
+      setIsModalOpen(false);
+      setEditingDept(null);
+      setFormData({ 
+        nameAr: '', 
+        nameEn: '', 
+        descriptionAr: '', 
+        descriptionEn: '', 
+        deptType: 'RECEIVER_ONLY', 
+        isActive: true 
+      });
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving department:', error);
     }
   };

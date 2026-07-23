@@ -54,9 +54,13 @@ export class TeamNotesService {
       throw new ForbiddenException('End users cannot create team notes');
     }
 
+    if (!body.body && (!body.attachments || body.attachments.length === 0)) {
+      throw new BadRequestException('Note body or attachments required');
+    }
+
     return this.prisma.teamNote.create({
       data: {
-        body: body.body,
+        body: body.body || '',
         authorId: userId,
         departmentId: user?.departmentId || null,
         attachments: body.attachments?.length
@@ -75,6 +79,7 @@ export class TeamNotesService {
   }
 
   async addComment(userId: number, noteId: number, body: { body?: string }) {
+    if (!body.body) throw new BadRequestException('Comment body is required');
     const { user, note } = await this.getUserAndNote(userId, noteId);
     if (user.role === 'end_user') {
       throw new ForbiddenException('End users cannot comment on team notes');
@@ -122,6 +127,9 @@ export class TeamNotesService {
         select: { id: true, deletedAt: true, departmentId: true, authorId: true },
       }),
     ]);
+    if (!user) {
+      throw new BadRequestException('User not found');
+    }
     if (!note || note.deletedAt) {
       throw new BadRequestException('Team note not found');
     }

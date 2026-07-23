@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { Building2, Plus, Edit2, Trash2, Check, X } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -16,8 +17,6 @@ interface Building {
 }
 
 export default function BuildingsPage() {
-  const [buildings, setBuildings] = useState<Building[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingBuilding, setEditingBuilding] = useState<Building | null>(null);
   const [formData, setFormData] = useState({ nameAr: '', nameEn: '', isActive: true });
@@ -25,45 +24,27 @@ export default function BuildingsPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const isMounted = useRef(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
+  const { data: buildings = [], isLoading: loading, error: queryError, refetch } = useAdminList<Building>(
+    '/api/admin/buildings',
+    ['admin', 'buildings']
+  );
+  const error = queryError?.message || null;
 
-  useEffect(() => {
-    fetchBuildings();
-  }, []);
-
-  const fetchBuildings = async () => {
-    try {
-      const data = await apiFetch('/api/admin/buildings');
-      if (isMounted.current) setBuildings(data);
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching buildings:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  const { mutateAsync: saveBuilding } = useAdminMutation(
+    '/api/admin/buildings',
+    ['admin', 'buildings']
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = editingBuilding ? `/api/admin/buildings/${editingBuilding.id}` : '/api/admin/buildings';
-    const method = editingBuilding ? 'PUT' : 'POST';
-
     try {
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify(formData)
-      });
-      fetchBuildings();
+      await saveBuilding({ id: editingBuilding?.id, data: formData });
       setIsModalOpen(false);
       setEditingBuilding(null);
       setFormData({ nameAr: '', nameEn: '', isActive: true });
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving building:', error);
     }
   };
@@ -74,9 +55,9 @@ export default function BuildingsPage() {
       await apiFetch(`/api/admin/buildings/${id}`, {
         method: 'DELETE',
       });
-      fetchBuildings();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error deleting building:', error);
     }
   };

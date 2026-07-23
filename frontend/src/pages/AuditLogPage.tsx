@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { apiFetch } from '../core/api.ts';
+import { useQuery } from '@tanstack/react-query';
 
 interface AuditLog {
   id: number;
@@ -56,15 +57,9 @@ interface AuditLog {
 export default function AuditLogPage() {
   const { language } = useSettingsStore();
   const t = translations[language];
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [showRawJson, setShowRawJson] = useState(false);
-  const [actionList, setActionList] = useState<string[]>([]);
-
   const [filters, setFilters] = useState({
     userId: '',
     action: '',
@@ -74,16 +69,14 @@ export default function AuditLogPage() {
   });
   const [actionFilter, setActionFilter] = useState('');
 
-  useEffect(() => {
-    apiFetch('/api/audit/actions')
-      .then(data => setActionList(Array.isArray(data) ? data : []))
-      .catch(() => {});
-  }, []);
+  const { data: actionList = [] } = useQuery({
+    queryKey: ['audit', 'actions'],
+    queryFn: () => apiFetch('/api/audit/actions').then(data => Array.isArray(data) ? data : [])
+  });
 
-  const fetchLogs = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
-    try {
+  const { data: logData, isLoading: loading, error: queryError, refetch } = useQuery({
+    queryKey: ['audit', 'logs', page, actionFilter, filters],
+    queryFn: async () => {
       const params = new URLSearchParams({
         page: page.toString(),
         limit: '15',
@@ -93,27 +86,13 @@ export default function AuditLogPage() {
       if (filters.startDate) params.set('startDate', filters.startDate);
       if (filters.endDate) params.set('endDate', filters.endDate);
 
-      const data = await apiFetch(`/api/audit?${params.toString()}`, { signal });
-      if (signal?.aborted) return;
-      setLogs(data.logs || []);
-      setTotalPages(data.pagination?.totalPages || 1);
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-      setError(t.errorFetchingLogs);
-      console.error('Error fetching logs:', err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
+      return apiFetch(`/api/audit?${params.toString()}`);
     }
-  }, [page, actionFilter, filters]);
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => fetchLogs(controller.signal), 300);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [fetchLogs]);
+  const logs = logData?.logs || [];
+  const totalPages = logData?.pagination?.totalPages || 1;
+  const error = queryError?.message || null;
 
   const getActionColor = (action: string) => {
     if (action.includes('DELETE')) return 'text-danger-red bg-danger-red/10 border-danger-red/10';
@@ -248,12 +227,11 @@ export default function AuditLogPage() {
         </div>
       </div>
 
-      {/* Error State */}
       {error && (
         <div className="flex items-center gap-3 p-4 rounded-2xl bg-danger-red/5 border border-danger-red/10 text-danger-red">
           <AlertTriangle size={20} />
           <span className="text-sm font-bold">{error}</span>
-          <button onClick={() => { setError(null); fetchLogs(); }} className="ml-auto text-xs font-bold underline">
+          <button onClick={() => refetch()} className="ml-auto text-xs font-bold underline">
             {t.retry}
           </button>
         </div>

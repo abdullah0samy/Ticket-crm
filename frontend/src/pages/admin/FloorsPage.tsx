@@ -4,6 +4,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { Layers, Plus, Edit2, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -23,9 +24,6 @@ interface Floor {
 }
 
 export default function FloorsPage() {
-  const [floors, setFloors] = useState<Floor[]>([]);
-  const [buildings, setBuildings] = useState<Building[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingFloor, setEditingFloor] = useState<Floor | null>(null);
   const [formData, setFormData] = useState({ nameAr: '', nameEn: '', buildingId: '', isActive: true });
@@ -33,50 +31,34 @@ export default function FloorsPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const isMounted = useRef(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    return () => { isMounted.current = false; };
-  }, []);
+  const { data: floors = [], isLoading: loadingFloors, error: floorsError, refetch } = useAdminList<Floor>(
+    '/api/admin/floors',
+    ['admin', 'floors']
+  );
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const { data: buildings = [], isLoading: loadingBuildings } = useAdminList<Building>(
+    '/api/admin/buildings',
+    ['admin', 'buildings']
+  );
 
-  const fetchData = async () => {
-    try {
-      const [floorsRes, buildingsRes] = await Promise.all([
-        apiFetch('/api/admin/floors'),
-        apiFetch('/api/admin/buildings')
-      ]);
-      if (isMounted.current) setFloors(floorsRes);
-      if (isMounted.current) setBuildings(buildingsRes);
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
-      if (isMounted.current) console.error('Error fetching data:', error);
-    } finally {
-      if (isMounted.current) setLoading(false);
-    }
-  };
+  const loading = loadingFloors || loadingBuildings;
+  const error = floorsError?.message || null;
+
+  const { mutateAsync: saveFloor } = useAdminMutation(
+    '/api/admin/floors',
+    ['admin', 'floors']
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const url = editingFloor ? `/api/admin/floors/${editingFloor.id}` : '/api/admin/floors';
-    const method = editingFloor ? 'PUT' : 'POST';
-
     try {
-await apiFetch(url, {
-      method,
-      body: JSON.stringify(formData)
-    });
-
-    fetchData();
-    setIsModalOpen(false);
-    setEditingFloor(null);
-    setFormData({ nameAr: '', nameEn: '', buildingId: '', isActive: true });
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      await saveFloor({ id: editingFloor?.id, data: formData });
+      setIsModalOpen(false);
+      setEditingFloor(null);
+      setFormData({ nameAr: '', nameEn: '', buildingId: '', isActive: true });
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving floor:', error);
     }
   };
@@ -87,9 +69,9 @@ await apiFetch(url, {
       await apiFetch(`/api/admin/floors/${id}`, {
         method: 'DELETE',
       });
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error deleting floor:', error);
     }
   };

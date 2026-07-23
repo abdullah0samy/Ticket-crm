@@ -28,6 +28,7 @@ import {
   PieChart,
   Pie
 } from 'recharts';
+import { useQuery } from '@tanstack/react-query';
 
 interface Stats {
   total: number;
@@ -54,34 +55,14 @@ interface AgentPerformance {
 export const AnalyticsPage: React.FC = () => {
   const { language } = useSettingsStore();
   const t = translations[language];
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [agentPerformance, setAgentPerformance] = useState<AgentPerformance[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading: loading, error: queryError, refetch } = useQuery({
+    queryKey: ['analytics', 'dashboard-summary'],
+    queryFn: () => apiFetch('/api/analytics/dashboard-summary')
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchData(controller.signal);
-    return () => controller.abort();
-  }, []);
-
-  const fetchData = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      // Use consolidated summary where possible
-      const data = await apiFetch('/api/analytics/dashboard-summary', { signal });
-      if (data) {
-        setStats(data.stats);
-        setAgentPerformance(data.agentPerformance);
-      }
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching analytics:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const stats = data?.stats || null;
+  const agentPerformance = data?.agentPerformance || [];
+  const error = queryError?.message || null;
 
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
@@ -96,7 +77,7 @@ export const AnalyticsPage: React.FC = () => {
 
   return (
     <>
-    <ErrorBanner error={error} onRetry={() => { setError(null); fetchData(); }} onDismiss={() => setError(null)} />
+    <ErrorBanner error={error} onRetry={() => refetch()} onDismiss={() => {}} />
     <div className="p-6 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -127,7 +108,7 @@ export const AnalyticsPage: React.FC = () => {
                 a.remove();
                 window.URL.revokeObjectURL(url);
               } catch (error) {
-                setError(error?.message || 'Something went wrong');
+                alert(error?.message || 'Something went wrong');
                 console.error('Export error:', error);
               }
             }}

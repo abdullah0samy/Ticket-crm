@@ -9,12 +9,12 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 @ApiTags('Admin - Buildings')
 @ApiBearerAuth()
 @Controller('api/admin/buildings')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('super_admin')
 export class AdminBuildingsController {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   @Get()
-  @UseGuards(RolesGuard)
   @Roles('super_admin', 'supervisor', 'agent')
   async findAll() {
     return this.prisma.building.findMany({
@@ -24,7 +24,6 @@ export class AdminBuildingsController {
   }
 
   @Post()
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async create(@Body() body: { nameAr: string; nameEn: string; isActive?: boolean }) {
     if (!body.nameAr || !body.nameEn) {
@@ -40,7 +39,6 @@ export class AdminBuildingsController {
   }
 
   @Put(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async update(@Param('id') id: string, @Body() body: { nameAr?: string; nameEn?: string; isActive?: boolean }) {
     return this.prisma.building.update({
@@ -54,7 +52,6 @@ export class AdminBuildingsController {
   }
 
   @Delete(':id')
-  @UseGuards(RolesGuard)
   @Roles('super_admin')
   async remove(@Param('id') id: string) {
     await this.prisma.building.delete({ where: { id: parseInt(id) } });

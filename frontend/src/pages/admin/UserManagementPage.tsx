@@ -17,6 +17,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useAdminList, useAdminMutation } from '../../core/hooks/useAdmin.ts';
 import { motion, AnimatePresence } from 'motion/react';
 
 interface User {
@@ -58,10 +59,29 @@ export const UserManagementPage: React.FC = () => {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-  const [users, setUsers] = useState<User[]>([]);
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  const { data: users = [], isLoading: loadingUsers, error: usersError, refetch } = useAdminList<User>(
+    '/api/admin/users',
+    ['admin', 'users']
+  );
+
+  const { data: roles = [], isLoading: loadingRoles } = useAdminList<Role>(
+    '/api/admin/roles',
+    ['admin', 'roles']
+  );
+
+  const { data: departments = [], isLoading: loadingDepts } = useAdminList<Department>(
+    '/api/admin/departments',
+    ['admin', 'departments']
+  );
+
+  const loading = loadingUsers || loadingRoles || loadingDepts;
+  const error = usersError?.message || null;
+
+  const { mutateAsync: saveUser } = useAdminMutation(
+    '/api/admin/users',
+    ['admin', 'users']
+  );
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [showResetModal, setShowResetModal] = useState(false);
@@ -81,51 +101,16 @@ export const UserManagementPage: React.FC = () => {
     { key: 'canManageKnowledgeBase', labelAr: 'إدارة المركز المعرفي', labelEn: 'Manage Knowledge Base' },
   ];
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchData(controller.signal);
-    return () => controller.abort();
-  }, []);
-
-  const fetchData = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const [usersRes, rolesRes, deptsRes] = await Promise.all([
-        apiFetch('/api/admin/users', { signal }),
-        apiFetch('/api/admin/roles', { signal }),
-        apiFetch('/api/admin/departments', { signal })
-      ]);
-
-      if (usersRes) {
-        setUsers(Array.isArray(usersRes) ? usersRes : usersRes.data);
-      }
-      if (rolesRes) setRoles(rolesRes);
-      if (deptsRes) setDepartments(deptsRes);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching data:', error);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
+  // Fetch is now handled by React Query hooks above
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const method = currentUser?.id ? 'PUT' : 'POST';
-      const url = currentUser?.id ? `/api/admin/users/${currentUser.id}` : '/api/admin/users';
-      
-      await apiFetch(url, {
-        method,
-        body: JSON.stringify(currentUser)
-      });
-
+      await saveUser({ id: currentUser?.id, data: currentUser });
       setShowModal(false);
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error saving user:', error);
     } finally {
       setIsSubmitting(false);
@@ -162,10 +147,9 @@ export const UserManagementPage: React.FC = () => {
         method: 'PUT',
         body: JSON.stringify({ isActive: !user.isActive })
       });
-
-      fetchData();
-    } catch (error) {
-      setError(error?.message || 'Something went wrong');
+      refetch();
+    } catch (error: any) {
+      alert(error?.message || 'Something went wrong');
       console.error('Error toggling status:', error);
     }
   };
@@ -318,6 +302,15 @@ export const UserManagementPage: React.FC = () => {
                           <Key size={16} />
                         </button>
                         <button 
+                          onClick={async () => {
+                            if (!confirm('Are you sure you want to delete this user?')) return;
+                            try {
+                              await apiFetch(`/api/admin/users/${user.id}`, { method: 'DELETE' });
+                              refetch();
+                            } catch (e: any) {
+                              alert(e?.message || 'Something went wrong');
+                            }
+                          }}
                           className="p-2 text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-lg transition-all"
                           title={t.deleteAction}
                         >

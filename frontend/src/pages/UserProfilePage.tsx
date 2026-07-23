@@ -5,43 +5,34 @@ import { useSettingsStore } from '../store/settingsStore.ts';
 import { translations } from '../core/translations.ts';
 import { apiFetch } from '../core/api.ts';
 import { User, Shield, Camera, Upload } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 export default function UserProfilePage() {
   const { user: authUser, setAuth } = useAuthStore();
+  const queryClient = useQueryClient();
   const { language } = useSettingsStore();
   const t = translations[language];
 
-  const [user, setUser] = useState(authUser);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [about, setAbout] = useState('');
-  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const loadProfile = async () => {
-    setLoading(true);
-    try {
+  const { data: user, isLoading: loading, error: queryError, refetch } = useQuery({
+    queryKey: ['profile'],
+    queryFn: async () => {
       const data = await apiFetch('/api/profile');
-      setUser(data);
       setAbout(data.about || '');
       setAuth(data, useAuthStore.getState().accessToken!);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load profile');
-      console.error('Error loading profile:', err);
-      if (authUser) {
-        setUser(authUser);
-        setAbout(authUser.about || '');
-      }
-    } finally {
-      setLoading(false);
+      return data;
+    },
+    initialData: authUser,
+    meta: {
+      errorMessage: 'Failed to load profile'
     }
-  };
+  });
 
-  useEffect(() => {
-    loadProfile();
-  }, []);
+  const error = queryError?.message || null;
 
   const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,9 +45,25 @@ export default function UserProfilePage() {
 
   const hasChanges = avatarFile !== null || about !== (user?.about || '');
 
+  const { mutateAsync: saveProfile, isPending: saving } = useMutation({
+    mutationFn: async (body: Record<string, string>) => {
+      return apiFetch('/api/profile', {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+    },
+    onSuccess: (updatedUser) => {
+      setAvatarFile(null);
+      setAvatarPreview(null);
+      setSaved(true);
+      setAuth(updatedUser, useAuthStore.getState().accessToken!);
+      queryClient.setQueryData(['profile'], updatedUser);
+      setTimeout(() => setSaved(false), 3000);
+    }
+  });
+
   const handleSave = async () => {
     if (!hasChanges || saving) return;
-    setSaving(true);
     setSaved(false);
 
     try {
@@ -76,22 +83,10 @@ export default function UserProfilePage() {
         body.about = about;
       }
 
-      const updatedUser = await apiFetch('/api/profile', {
-        method: 'PUT',
-        body: JSON.stringify(body),
-      });
-
-      setUser(updatedUser);
-      setAvatarFile(null);
-      setAvatarPreview(null);
-      setSaved(true);
-      setAuth(updatedUser, useAuthStore.getState().accessToken!);
-      setTimeout(() => setSaved(false), 3000);
+      await saveProfile(body);
     } catch (err: any) {
-      setError(err?.message || 'Failed to save profile');
+      alert(err?.message || 'Failed to save profile');
       console.error('Error saving profile:', err);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -104,7 +99,7 @@ export default function UserProfilePage() {
 
   return (
     <>
-    <ErrorBanner error={error} onRetry={() => { setError(null); loadProfile(); }} onDismiss={() => setError(null)} />
+    <ErrorBanner error={error} onRetry={() => refetch()} onDismiss={() => {}} />
     <div className="max-w-2xl mx-auto">
       <h2 className="text-2xl font-bold text-[var(--text-main)] mb-8 flex items-center gap-3">
         <User className="text-primary-blue" />

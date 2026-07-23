@@ -7,12 +7,15 @@ export class NotificationsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {
     const vapidPublicKey = process.env.VAPID_PUBLIC_KEY || '';
     const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY || '';
-    if (vapidPublicKey && vapidPrivateKey) {
+    const vapidContact = process.env.VAPID_CONTACT || '';
+    if (vapidPublicKey && vapidPrivateKey && vapidContact) {
       webpush.setVapidDetails(
-        process.env.VAPID_CONTACT || 'mailto:admin@abch.com',
+        vapidContact,
         vapidPublicKey,
         vapidPrivateKey,
       );
+    } else {
+      console.warn('VAPID credentials (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_CONTACT) are incomplete. Web push notifications disabled.');
     }
   }
 
