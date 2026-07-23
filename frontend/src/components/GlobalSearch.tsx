@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, Loader2, Ticket, User, Calendar, ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../store/authStore.ts';
+import { useSettingsStore } from '../store/settingsStore.ts';
 import { apiFetch } from '../core/api.ts';
 
 interface SearchResult {

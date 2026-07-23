@@ -4,6 +4,9 @@ import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch, apiUrl } from '../../core/api.ts';
 import ErrorBanner from '../../components/ErrorBanner.tsx';
+import { useTicketList } from '../../core/hooks/useTickets.ts';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../core/queryKeys.ts';
 import { 
   Inbox, 
   Search, 
@@ -41,9 +44,7 @@ interface Ticket {
 }
 
 export default function InboxPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('pending');
   const [priorityFilter, setPriorityFilter] = useState('all');
@@ -54,7 +55,7 @@ export default function InboxPage() {
   const [agents, setAgents] = useState<any[]>([]);
   const [selectedTickets, setSelectedTickets] = useState<number[]>([]);
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 50, pages: 1 });
+  const [page, setPage] = useState(1);
   const [visibleColumns, setVisibleColumns] = useState<string[]>(['ticketNumber', 'subject', 'creator', 'priority', 'status', 'date', 'dueDate']);
   const [showColumnToggle, setShowColumnToggle] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
@@ -78,59 +79,32 @@ export default function InboxPage() {
           }
         }
       } catch (error: any) {
-        if (isMounted) { setError(error?.message || 'Something went wrong'); console.error('Error fetching agents:', error); }
+        if (isMounted) console.error('Error fetching agents:', error);
       }
     };
     fetchAgents();
     return () => { isMounted = false; };
   }, [user?.role, user?.departmentId]);
 
-  const fetchTickets = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        status: statusFilter === 'all' ? '' : statusFilter,
-        priority: priorityFilter === 'all' ? '' : priorityFilter,
-        search: searchTerm,
-        startDate,
-        endDate,
-        creatorName: creatorNameFilter,
-        agentId: agentIdFilter,
-        page: pagination.page.toString(),
-        limit: pagination.limit.toString()
-      });
+  const { data: ticketsData, isLoading: loading, error: queryError, refetch } = useTicketList({
+    status: statusFilter === 'all' ? '' : statusFilter,
+    priority: priorityFilter === 'all' ? '' : priorityFilter,
+    search: searchTerm,
+    startDate,
+    endDate,
+    creatorName: creatorNameFilter,
+    agentId: agentIdFilter,
+    page,
+    limit: 50
+  });
 
-      const data = await apiFetch(`/api/tickets/department?${params.toString()}`, { signal });
-      setTickets(data.tickets);
-      setPagination(data.pagination);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching tickets:', error);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      if (isMounted) {
-        fetchTickets(controller.signal);
-      }
-    }, 300);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      isMounted = false;
-    };
-  }, [statusFilter, priorityFilter, startDate, endDate, creatorNameFilter, agentIdFilter, pagination.page, searchTerm]);
+  const tickets = ticketsData?.tickets || [];
+  const paginationInfo = ticketsData?.pagination || { total: 0, page: 1, limit: 50, pages: 1 };
+  const error = queryError?.message || null;
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setPagination(p => ({ ...p, page: 1 }));
+    setPage(1);
   };
 
   const handleSelectAll = () => {
@@ -164,10 +138,9 @@ export default function InboxPage() {
       });
       if (res.ok) {
         setSelectedTickets([]);
-        fetchTickets();
+        queryClient.invalidateQueries({ queryKey: queryKeys.tickets.lists() });
       }
     } catch (error: any) {
-      setError(error?.message || 'Something went wrong');
       console.error('Error in bulk status update:', error);
     } finally {
       setBulkActionLoading(false);
@@ -188,10 +161,9 @@ export default function InboxPage() {
       });
       if (res.ok) {
         setSelectedTickets([]);
-        fetchTickets();
+        queryClient.invalidateQueries({ queryKey: queryKeys.tickets.lists() });
       }
     } catch (error: any) {
-      setError(error?.message || 'Something went wrong');
       console.error('Error in bulk assignment:', error);
     } finally {
       setBulkActionLoading(false);
@@ -214,10 +186,9 @@ export default function InboxPage() {
       });
       if (res.ok) {
         setSelectedTickets([]);
-        fetchTickets();
+        queryClient.invalidateQueries({ queryKey: queryKeys.tickets.lists() });
       }
     } catch (error: any) {
-      setError(error?.message || 'Something went wrong');
       console.error('Error in bulk archive:', error);
     } finally {
       setBulkActionLoading(false);
@@ -288,7 +259,7 @@ export default function InboxPage() {
 
   return (
     <div className="space-y-6">
-      <ErrorBanner error={error} onRetry={() => { setError(null); fetchTickets?.(); }} onDismiss={() => setError(null)} />
+      <ErrorBanner error={error} onRetry={() => refetch()} onDismiss={() => {}} />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[var(--text-main)] flex items-center gap-3">
@@ -742,25 +713,25 @@ export default function InboxPage() {
         </div>
         
         {/* Pagination */}
-        {pagination.pages > 1 && (
+        {paginationInfo.pages > 1 && (
           <div className="px-6 py-4 bg-[var(--border-dim)]/50 border-t border-[var(--border-dim)] flex items-center justify-between">
             <span className="text-xs text-[var(--text-secondary)]">
-              {t.total} {pagination.total} {t.tickets}
+              {t.total} {paginationInfo.total} {t.tickets}
             </span>
             <div className="flex items-center gap-2">
               <button 
-                disabled={pagination.page === 1}
-                onClick={() => setPagination({ ...pagination, page: pagination.page - 1 })}
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
                 className="p-2 rounded-lg border border-[var(--border-main)] hover:bg-[var(--bg-surface)] disabled:opacity-50 transition-all"
               >
                 <ChevronRight size={16} className="rotate-180" />
               </button>
               <span className="text-xs font-bold text-[var(--text-secondary)]">
-                {pagination.page} / {pagination.pages}
+                {page} / {paginationInfo.pages}
               </span>
               <button 
-                disabled={pagination.page === pagination.pages}
-                onClick={() => setPagination({ ...pagination, page: pagination.page + 1 })}
+                disabled={page === paginationInfo.pages}
+                onClick={() => setPage(page + 1)}
                 className="p-2 rounded-lg border border-[var(--border-main)] hover:bg-[var(--bg-surface)] disabled:opacity-50 transition-all"
               >
                 <ChevronRight size={16} />

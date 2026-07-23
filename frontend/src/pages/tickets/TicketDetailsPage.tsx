@@ -4,6 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 // which re-emits ticket-specific events via custom DOM events.
 import { useAuthStore } from '../../store/authStore.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '../../core/queryKeys.ts';
+import { useTicketDetails, useRelatedTickets, useAddComment, useUpdateTicketStatus, useAssignTicket } from '../../core/hooks/useTickets.ts';
+import { useAdminDepartments, useAdminTicketTypes } from '../../core/hooks/useReferenceData.ts';
 
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
@@ -120,15 +124,31 @@ interface Ticket {
 }
 
 export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: ticket, isLoading: loading } = useTicketDetails(ticketId);
+  const { data: departmentsData } = useAdminDepartments();
+  const { data: ticketTypesData } = useAdminTicketTypes();
+  const departments = departmentsData || [];
+  const ticketTypes = ticketTypesData?.filter((tt: any) => tt.isActive) || [];
+
+  const { data: usersData } = useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: () => apiFetch('/api/admin/users').then(res => Array.isArray(res) ? res : res.data),
+    staleTime: 60 * 1000,
+  });
+  const agents = usersData?.filter((u: any) => u.departmentId === ticket?.departmentId) || [];
+
+  const relatedIds = Array.isArray(ticket?.relatedTickets) ? ticket.relatedTickets.map(Number) : [];
+  const { data: relatedTicketsData = [] } = useRelatedTickets(relatedIds);
+
+  const { mutateAsync: addCommentMutation, isPending: isAddingComment } = useAddComment();
+  const { mutateAsync: updateStatusMutation } = useUpdateTicketStatus();
+  const { mutateAsync: assignTicketMutation } = useAssignTicket();
+
   const [comment, setComment] = useState('');
   const [isInternal, setIsInternal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'comments' | 'history'>('comments');
-  const [agents, setAgents] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [ticketTypes, setTicketTypes] = useState<any[]>([]);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferDeptId, setTransferDeptId] = useState('');
   const [transferReason, setTransferReason] = useState('');
@@ -147,8 +167,6 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
   const [resolveExternal, setResolveExternal] = useState(false);
   const [resolveExternalCost, setResolveExternalCost] = useState('');
   const [resolveExternalNote, setResolveExternalNote] = useState('');
-
-  const [relatedTicketsData, setRelatedTicketsData] = useState<any[]>([]);
   const [showDueDateModal, setShowDueDateModal] = useState(false);
   const [newDueDate, setNewDueDate] = useState('');
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -161,23 +179,6 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
   const { addNotification } = useNotifications();
 
   useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-
-    const fetch = async () => {
-      try {
-        const ticketData = await fetchTicket(controller.signal);
-        if (isMounted && ticketData) {
-          await fetchAgents(ticketData, controller.signal);
-          await fetchDepartments(controller.signal);
-          await fetchTicketTypes(controller.signal);
-        }
-      } catch (error) {
-        if (isMounted) console.error('Error fetching ticket data:', error);
-      }
-    };
-    fetch();
-
     // Check for confirm param
     const params = new URLSearchParams(window.location.search);
     if (params.get('confirm') === 'true') {
@@ -185,8 +186,6 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     }
 
     return () => {
-      controller.abort();
-      isMounted = false;
       if (commentTimerRef.current) clearInterval(commentTimerRef.current);
       if (commentMediaRecorderRef.current) {
         if (commentMediaRecorderRef.current.state !== 'inactive') {
@@ -195,7 +194,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         commentMediaRecorderRef.current.stream?.getTracks().forEach(track => track.stop());
       }
     };
-  }, [ticketId]);
+  }, []);
 
   // BUG FIX #2: No longer creates its own socket here. Real-time ticket events
   // are received via the NotificationProvider's shared socket, which broadcasts
@@ -205,13 +204,13 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     const handleStatusUpdate = (e: any) => {
       const data = e.detail;
       if (data?.id === ticketId) {
-        setTicket(prev => prev ? { ...prev, status: data.status } : null);
+        queryClient.setQueryData(queryKeys.tickets.detail(ticketId), (prev: any) => prev ? { ...prev, status: data.status } : null);
       }
     };
     const handleNewComment = (e: any) => {
       const data = e.detail;
       if (data?.ticketId === ticketId) {
-        setTicket(prev => {
+        queryClient.setQueryData(queryKeys.tickets.detail(ticketId), (prev: any) => {
           if (!prev) return null;
           if (prev.messages.some((m: any) => m.id === data.message.id)) return prev;
           return { ...prev, messages: [...prev.messages, data.message] };
@@ -221,7 +220,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     const handleReassigned = (e: any) => {
       const data = e.detail;
       if (data?.id === ticketId) {
-        fetchTicket(); // Refresh to get new assignee details
+        queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
       }
     };
     window.addEventListener('ws:ticket-status-updated', handleStatusUpdate);
@@ -234,41 +233,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     };
   }, [ticketId]);
 
-  useEffect(() => {
-    if (ticket?.relatedTickets) {
-      let isMounted = true;
-      const controller = new AbortController();
-      const fetch = async () => {
-        try {
-          await fetchRelatedTickets(controller.signal);
-        } catch (error) {
-          if (isMounted) console.error('Error fetching related tickets:', error);
-        }
-      };
-      fetch();
-      return () => {
-        controller.abort();
-        isMounted = false;
-      };
-    }
-  }, [ticket?.relatedTickets]);
 
-  const fetchRelatedTickets = async (signal?: AbortSignal) => {
-    try {
-      // relatedTickets is now a native JSON array (number IDs), not a serialised string.
-      const ids: number[] = Array.isArray(ticket!.relatedTickets) ? (ticket!.relatedTickets as any[]).map(Number) : [];
-      if (ids.length === 0) {
-        setRelatedTicketsData([]);
-        return;
-      }
-      
-      const data = await apiFetch(`/api/tickets/department?status=all`, { signal });
-      setRelatedTicketsData(data.tickets.filter((t: any) => ids.includes(t.id)));
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      console.error('Error fetching related tickets:', error);
-    }
-  };
 
   const handleLinkSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -288,7 +253,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         body: JSON.stringify({ targetTicketId: targetId })
       });
       setShowLinkModal(false);
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error linking ticket:', error);
     }
@@ -300,7 +265,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         method: 'POST',
         body: JSON.stringify({ targetTicketId: targetId })
       });
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error unlinking ticket:', error);
     }
@@ -313,63 +278,13 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         body: JSON.stringify({ dueDate: newDueDate || null })
       });
       setShowDueDateModal(false);
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error updating due date:', error);
     }
   };
 
-  const fetchTicket = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch(`/api/tickets/${ticketId}`, { signal });
-      setTicket(data);
-      return data;
-    } catch (error: any) {
-      if (error.name === 'AbortError') return null;
-      if (error?.status === 'error') {
-        console.error(`Error fetching ticket ${ticketId}:`, error.message);
-        setTicket(null);
-        return null;
-      }
-      console.error('Error fetching ticket:', error);
-      return null;
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
 
-  const fetchAgents = async (ticketData: any, signal?: AbortSignal) => {
-    try {
-      const res = await apiFetch('/api/admin/users', { signal });
-      const users = Array.isArray(res) ? res : res.data;
-      if (ticketData && !signal?.aborted) {
-        setAgents(users.filter((u: any) => u.departmentId === ticketData.departmentId));
-      }
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      console.error('Error fetching agents:', error);
-    }
-  };
-
-  const fetchDepartments = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch('/api/admin/departments', { signal });
-      if (!signal?.aborted) setDepartments(data);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      console.error('Error fetching departments:', error);
-    }
-  };
-
-  const fetchTicketTypes = async (signal?: AbortSignal) => {
-    try {
-      const data = await apiFetch('/api/admin/ticket-types', { signal });
-      if (!signal?.aborted) setTicketTypes(data.filter((tt: any) => tt.isActive));
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      console.error('Error fetching ticket types:', error);
-    }
-  };
 
   const handleTransfer = async () => {
     if (!transferDeptId) return;
@@ -380,7 +295,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         body: JSON.stringify({ targetDeptId: transferDeptId, reason: transferReason })
       });
       setShowTransferModal(false);
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error transferring ticket:', error);
     } finally {
@@ -393,7 +308,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     setSubmitting(true);
     try {
       await apiFetch(`/api/tickets/${ticketId}/archive`, { method: 'PUT' });
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error: any) {
       alert(error?.message || 'Error archiving ticket');
     } finally {
@@ -485,19 +400,19 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!comment.trim() && commentAttachments.length === 0) return;
-    setSubmitting(true);
     try {
       const newMessage = await apiFetch(`/api/tickets/${ticketId}/comments`, {
         method: 'POST',
         body: JSON.stringify({ content: comment, isInternal, attachments: commentAttachments })
       });
-      setTicket(prev => prev ? { ...prev, messages: [...prev.messages, newMessage] } : null);
+      queryClient.setQueryData(queryKeys.tickets.detail(ticketId), (prev: any) => {
+        if (!prev) return null;
+        return { ...prev, messages: [...prev.messages, newMessage] };
+      });
       setComment('');
       setCommentAttachments([]);
     } catch (error) {
       console.error('Error adding comment:', error);
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -509,7 +424,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         method: 'PUT',
         body: JSON.stringify(body)
       });
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error: any) {
       if (error?.code === 'ISSUE_TYPE_REQUIRED') {
         alert(t.issueTypeRequired);
@@ -527,7 +442,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         method: 'PUT',
         body: JSON.stringify({ ticketTypeId: typeId || null })
       });
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error updating issue type:', error);
     }
@@ -539,7 +454,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         method: 'PUT',
         body: JSON.stringify({ agentId })
       });
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
       addNotification({ title: t.assigned, message: '', type: 'success' });
     } catch (error: any) {
       console.error('Error assigning ticket:', error);
@@ -555,7 +470,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
         body: JSON.stringify({ rating, feedback })
       });
       setShowConfirmModal(false);
-      fetchTicket();
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
     } catch (error) {
       console.error('Error confirming resolution:', error);
     } finally {

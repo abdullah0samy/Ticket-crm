@@ -1,4 +1,5 @@
 import { useAuthStore, getAccessToken, refreshAccessToken } from '../store/authStore.ts';
+import { queryClient } from '../main.tsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string) || '';
 
@@ -52,6 +53,7 @@ export async function apiFetch(url: string, options: RequestInit = {}, _isRetry 
       if (_isRetry) {
         // Already tried a refresh — the cookie is gone too. Force logout.
         logout();
+        queryClient.clear();
         window.dispatchEvent(new CustomEvent('navigate', { detail: '/login' }));
         throw { status: 'error', code: 'SESSION_EXPIRED', message: 'Session expired. Please log in again.', timestamp: new Date().toISOString() };
       }
@@ -65,6 +67,7 @@ export async function apiFetch(url: string, options: RequestInit = {}, _isRetry 
 
       // Refresh failed — session is truly dead.
       logout();
+      queryClient.clear();
       window.dispatchEvent(new CustomEvent('navigate', { detail: '/login' }));
       throw { status: 'error', code: 'SESSION_EXPIRED', message: 'Session expired. Please log in again.', timestamp: new Date().toISOString() };
     }

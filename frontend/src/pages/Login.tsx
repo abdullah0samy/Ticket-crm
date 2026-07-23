@@ -4,15 +4,13 @@ import { LogIn, LifeBuoy, Globe, Moon, Sun, Eye, EyeOff } from 'lucide-react';
 import { useSettingsStore } from '../store/settingsStore.ts';
 import { translations } from '../core/translations.ts';
 import { apiUrl } from '../core/api.ts';
+import { useLogin } from '../core/hooks/useAuth.ts';
 import { motion } from 'motion/react';
 
 export default function Login() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const setAuth = useAuthStore((state) => state.setAuth);
   const { language, theme, toggleLanguage, toggleTheme } = useSettingsStore();
   const t = translations[language];
 
@@ -20,30 +18,16 @@ export default function Login() {
     document.title = 'Login | ABCH Ticketing CRM';
   }, []);
 
+  const { mutateAsync: login, isPending: loading, error: loginError } = useLogin();
+  const error = loginError?.message || '';
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setError('');
-
     try {
-      const response = await fetch(apiUrl('/api/auth/login'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Login failed');
-      }
-
-      setAuth(data.user, data.accessToken);
+      await login({ identifier, password });
       window.dispatchEvent(new CustomEvent('navigate', { detail: '/dashboard' }));
     } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+      // Error is handled by the hook state
     }
   };
 

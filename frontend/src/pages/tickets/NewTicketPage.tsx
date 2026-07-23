@@ -3,6 +3,7 @@ import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
 import { apiFetch } from '../../core/api.ts';
+import { useCreateTicket } from '../../core/hooks/useTickets.ts';
 import { useFormData, useAssets } from '../../core/hooks/useReferenceData.ts';
 import { Send, Building2, Layers, Users, Tag, AlertCircle, CheckCircle2, Phone, Hash, Paperclip, X, File as FileIcon, Mic, MicOff } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -34,7 +35,6 @@ export default function NewTicketPage() {
   const assets = assetsData || [];
 
   const [floors, setFloors] = useState<Floor[]>([]);
-  const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +62,6 @@ export default function NewTicketPage() {
     creatorExtension: ''
   });
 
-    creatorExtension: ''
-  });
-
   const isMounted = useRef(true);
   const navigateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -80,9 +77,6 @@ export default function NewTicketPage() {
           mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
         }
       }
-    };
-  }, []);
-
     };
   }, []);
 
@@ -206,17 +200,15 @@ export default function NewTicketPage() {
     }
   };
 
+  const { mutateAsync: createTicket, isPending: submitting } = useCreateTicket();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
     setSuccess(null);
 
     try {
-      const data = await apiFetch('/api/tickets', {
-        method: 'POST',
-        body: JSON.stringify({ ...formData, attachments })
-      });
+      const data = await createTicket({ ...formData, attachments });
 
       setSuccess(t.ticketCreatedSuccess.replace('{ticketNumber}', data.ticketNumber));
       navigateTimerRef.current = setTimeout(() => window.dispatchEvent(new CustomEvent('navigate', { detail: '/inbox' })), 1500);
@@ -236,8 +228,6 @@ export default function NewTicketPage() {
       });
     } catch (err: any) {
       setError(err.message);
-    } finally {
-      setSubmitting(false);
     }
   };
 

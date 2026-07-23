@@ -67,8 +67,11 @@ export default function App() {
   );
 }
 
+import { useLogout } from './core/hooks/useAuth.ts';
+
 function AppContent() {
-  const { user, accessToken, logout, setAuth } = useAuthStore();
+  const { user, accessToken, setAuth } = useAuthStore();
+  const { mutate: logout } = useLogout();
   const { language, theme, toggleLanguage, toggleTheme } = useSettingsStore();
   const { notifications, unreadCount, toasts, removeToast, markAsRead, markAllAsRead } = useNotifications();
   const [currentPath, setCurrentPath] = useState('/dashboard');
