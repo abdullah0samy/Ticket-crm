@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
-import { apiFetch } from '../../core/api.ts';
+import { useTicketList } from '../../core/hooks/useTickets.ts';
 import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { 
   Send, 
@@ -35,14 +35,20 @@ interface Ticket {
 }
 
 export default function MyTicketsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
   const pageSize = 20;
+
+  const { data, isLoading: loading, error: queryError, refetch } = useTicketList(
+    { page: currentPage, limit: pageSize, search: searchTerm },
+    '/api/tickets/my'
+  );
+
+  const tickets = data?.tickets || [];
+  const totalPages = data?.pagination?.pages || 1;
+  const totalCount = data?.pagination?.total || 0;
+  const error = queryError?.message || null;
+
   const [visibleColumns, setVisibleColumns] = useState<string[]>(['ticketNumber', 'subject', 'priority', 'status', 'date']);
   const [showColumnToggle, setShowColumnToggle] = useState(false);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
@@ -51,40 +57,6 @@ export default function MyTicketsPage() {
   const { accessToken } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
-
-  const fetchTickets = async (signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(currentPage), limit: String(pageSize) });
-      if (searchTerm.trim()) params.set('search', searchTerm.trim());
-      const data = await apiFetch(`/api/tickets/my?${params.toString()}`, { signal });
-      setTickets(data.tickets);
-      setTotalPages(data.pagination.pages);
-      setTotalCount(data.pagination.total);
-    } catch (error: any) {
-      if (error.name === 'AbortError') return;
-      setError(error?.message || 'Something went wrong');
-      console.error('Error fetching tickets:', error);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    let isMounted = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      if (isMounted) {
-        fetchTickets(controller.signal);
-      }
-    }, 300);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      isMounted = false;
-    };
-  }, [currentPage, searchTerm]);
 
   // Client-side sorting on the current page of results
   const filteredTickets = tickets;
@@ -136,7 +108,7 @@ export default function MyTicketsPage() {
 
   return (
     <div className="space-y-6">
-      <ErrorBanner error={error} onRetry={() => { setError(null); fetchTickets?.(); }} onDismiss={() => setError(null)} />
+      <ErrorBanner error={error} onRetry={() => refetch()} onDismiss={() => {}} />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-[var(--text-main)] flex items-center gap-3">

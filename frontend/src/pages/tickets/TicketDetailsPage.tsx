@@ -401,14 +401,7 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     e.preventDefault();
     if (!comment.trim() && commentAttachments.length === 0) return;
     try {
-      const newMessage = await apiFetch(`/api/tickets/${ticketId}/comments`, {
-        method: 'POST',
-        body: JSON.stringify({ content: comment, isInternal, attachments: commentAttachments })
-      });
-      queryClient.setQueryData(queryKeys.tickets.detail(ticketId), (prev: any) => {
-        if (!prev) return null;
-        return { ...prev, messages: [...prev.messages, newMessage] };
-      });
+      await addCommentMutation({ ticketId, content: comment, isInternal, attachments: commentAttachments });
       setComment('');
       setCommentAttachments([]);
     } catch (error) {
@@ -418,27 +411,19 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
 
   const handleStatusChange = async (newStatus: string, extraFields?: Record<string, any>) => {
     try {
-      const body: Record<string, any> = { status: newStatus };
-      if (extraFields) Object.assign(body, extraFields);
-      await apiFetch(`/api/tickets/${ticketId}/status`, {
-        method: 'PUT',
-        body: JSON.stringify(body)
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
+      await updateStatusMutation({ ticketId, status: newStatus, ...extraFields });
     } catch (error: any) {
       if (error?.code === 'ISSUE_TYPE_REQUIRED') {
         alert(t.issueTypeRequired);
-      } else if (error?.message) {
-        alert(error.message);
-      } else {
-        console.error('Error updating status:', error);
+        return;
       }
+      console.error('Error updating status:', error);
     }
   };
 
   const handleUpdateTicketType = async (typeId: string) => {
     try {
-      await apiFetch(`/api/tickets/${ticketId}/type`, {
+      await apiFetch(`/api/tickets/${ticketId}/issue-type`, {
         method: 'PUT',
         body: JSON.stringify({ ticketTypeId: typeId || null })
       });
@@ -448,17 +433,14 @@ export default function TicketDetailsPage({ ticketId }: { ticketId: number }) {
     }
   };
 
-  const handleAssign = async (agentId: string) => {
+  const handleAssign = async (agentIdStr: string) => {
     try {
-      await apiFetch(`/api/tickets/${ticketId}/assign`, {
-        method: 'PUT',
-        body: JSON.stringify({ agentId })
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
+      const agentId = parseInt(agentIdStr, 10);
+      await assignTicketMutation({ ticketId, agentId });
       addNotification({ title: t.assigned, message: '', type: 'success' });
     } catch (error: any) {
       console.error('Error assigning ticket:', error);
-      addNotification({ title: t.error, message: error?.message || 'Operation failed', type: 'error' });
+      alert(error.message || 'Error assigning ticket');
     }
   };
 

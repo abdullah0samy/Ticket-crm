@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuthStore } from '../../store/authStore.ts';
 import { useSettingsStore } from '../../store/settingsStore.ts';
 import { translations } from '../../core/translations.ts';
-import { apiFetch } from '../../core/api.ts';
+import { useTicketList } from '../../core/hooks/useTickets.ts';
 import ErrorBanner from '../../components/ErrorBanner.tsx';
 import { Search, RefreshCw, ArrowUpDown } from 'lucide-react';
 
@@ -25,51 +25,26 @@ interface Ticket {
 }
 
 export default function TransferredPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
-  const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, pages: 1 });
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const { data, isLoading: loading, error: queryError, refetch } = useTicketList(
+    { page: currentPage, limit: 20, search: searchTerm },
+    '/api/tickets/transferred'
+  );
+
+  const tickets = data?.tickets || [];
+  const pagination = data?.pagination || { total: 0, page: 1, limit: 20, pages: 1 };
+  const error = queryError?.message || null;
 
   const { user } = useAuthStore();
   const { language } = useSettingsStore();
   const t = translations[language];
 
-  const fetchTickets = async (page = 1, signal?: AbortSignal) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: page.toString(), limit: '20' });
-      if (searchTerm) params.set('search', searchTerm);
-      const data = await apiFetch(`/api/tickets/transferred?${params}`, { signal });
-      if (signal?.aborted) return;
-      setTickets(data.tickets);
-      setPagination(data.pagination);
-    } catch (err: any) {
-      if (err.name === 'AbortError') return;
-      setError(err?.message || 'Something went wrong');
-      console.error('Failed to fetch transferred tickets:', err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchTickets(1, controller.signal);
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => fetchTickets(1, controller.signal), 400);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [searchTerm]);
-
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    const controller = new AbortController();
-    fetchTickets(1, controller.signal);
+    setCurrentPage(1);
   };
 
   const handleSort = (key: string) => {
@@ -78,13 +53,14 @@ export default function TransferredPage() {
       direction = 'desc';
     }
     setSortConfig({ key, direction });
-    const sorted = [...tickets].sort((a: any, b: any) => {
-      if (a[key] < b[key]) return direction === 'asc' ? -1 : 1;
-      if (a[key] > b[key]) return direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-    setTickets(sorted);
   };
+  
+  const sortedTickets = [...tickets].sort((a: any, b: any) => {
+    if (!sortConfig) return 0;
+    if (a[sortConfig.key] < b[sortConfig.key]) return sortConfig.direction === 'asc' ? -1 : 1;
+    if (a[sortConfig.key] > b[sortConfig.key]) return sortConfig.direction === 'asc' ? 1 : -1;
+    return 0;
+  });
 
   const statusColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -109,13 +85,13 @@ export default function TransferredPage() {
 
   return (
     <div className="p-6">
-      <ErrorBanner error={error} onRetry={() => { setError(null); fetchTickets?.(pagination.page); }} onDismiss={() => setError(null)} />
+      <ErrorBanner error={error} onRetry={() => refetch()} onDismiss={() => {}} />
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-[var(--text-main)]">
           {language === 'ar' ? 'التذاكر المحولة' : 'Transferred Tickets'}
         </h1>
         <button
-          onClick={() => fetchTickets(pagination.page)}
+          onClick={() => refetch()}
           className="p-2 rounded-lg hover:bg-[var(--bg-elevated)] transition-colors"
         >
           <RefreshCw size={20} className="text-[var(--text-secondary)]" />
@@ -166,7 +142,7 @@ export default function TransferredPage() {
                   </td>
                 </tr>
               ) : (
-                tickets.map((ticket) => (
+                sortedTickets.map((ticket) => (
                   <tr
                     key={ticket.id}
                     className="hover:bg-[var(--border-dim)] cursor-pointer transition-colors"
@@ -211,9 +187,9 @@ export default function TransferredPage() {
           {Array.from({ length: pagination.pages }, (_, i) => i + 1).map((p) => (
             <button
               key={p}
-              onClick={() => fetchTickets(p)}
+              onClick={() => setCurrentPage(p)}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                p === pagination.page
+                p === currentPage
                   ? 'bg-blue-600 text-white'
                   : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]'
               }`}

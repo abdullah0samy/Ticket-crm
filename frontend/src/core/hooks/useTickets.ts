@@ -60,8 +60,24 @@ export function useUpdateTicketStatus() {
         body: JSON.stringify(body),
       });
     },
-    onSuccess: (data, { ticketId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
+    onMutate: async (newStatusUpdate) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.tickets.detail(newStatusUpdate.ticketId) });
+      const previousTicket = queryClient.getQueryData(queryKeys.tickets.detail(newStatusUpdate.ticketId));
+
+      queryClient.setQueryData(queryKeys.tickets.detail(newStatusUpdate.ticketId), (old: any) => {
+        if (!old) return old;
+        return { ...old, status: newStatusUpdate.status };
+      });
+
+      return { previousTicket };
+    },
+    onError: (err, newStatusUpdate, context: any) => {
+      if (context?.previousTicket) {
+        queryClient.setQueryData(queryKeys.tickets.detail(newStatusUpdate.ticketId), context.previousTicket);
+      }
+    },
+    onSettled: (data, error, variables) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(variables.ticketId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.tickets.lists() });
     },
   });
@@ -90,9 +106,12 @@ export function useAddComment() {
         method: 'POST',
         body: JSON.stringify({ content, isInternal, attachments }),
       }),
-    onSuccess: (data, { ticketId }) => {
-      // Optimistically update the cache or invalidate
-      queryClient.invalidateQueries({ queryKey: queryKeys.tickets.detail(ticketId) });
+    onSuccess: (newMessage, { ticketId }) => {
+      // Instantly append the comment to the ticket details cache
+      queryClient.setQueryData(queryKeys.tickets.detail(ticketId), (old: any) => {
+        if (!old) return old;
+        return { ...old, messages: [...old.messages, newMessage] };
+      });
     },
   });
 }
